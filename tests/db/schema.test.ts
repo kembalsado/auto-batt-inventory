@@ -508,3 +508,60 @@ test("a differently-cased pre-existing make would be found (not duplicated) by t
     await supabase.from("car_makes").delete().eq("id", existing!.id);
   }
 });
+
+// supabase/migrations/0027_item_sku_sequence.sql gives items.sku a column
+// default fed by a dedicated sequence (item_sku_seq), instead of requiring
+// every item-creation path to type one in by hand.
+test("a new item with no sku supplied gets a generated AB##### value", async () => {
+  const supabase = createAdminClient();
+  const { data, error } = await supabase
+    .from("items")
+    .insert({ name: `sku-default-${Date.now()}` })
+    .select("sku")
+    .single();
+  expect(error).toBeNull();
+  expect(data!.sku).toMatch(/^AB\d{5,}$/);
+  await supabase.from("items").delete().eq("sku", data!.sku);
+});
+
+test("two items created back-to-back get two distinct generated skus", async () => {
+  const supabase = createAdminClient();
+  const { data: a } = await supabase.from("items").insert({ name: `sku-seq-a-${Date.now()}` }).select("sku").single();
+  const { data: b } = await supabase.from("items").insert({ name: `sku-seq-b-${Date.now()}` }).select("sku").single();
+  expect(a!.sku).toMatch(/^AB\d{5,}$/);
+  expect(b!.sku).toMatch(/^AB\d{5,}$/);
+  expect(a!.sku).not.toBe(b!.sku);
+  await supabase.from("items").delete().in("sku", [a!.sku, b!.sku]);
+});
+
+// A sequence referenced only inside a column default needs its OWN grant —
+// a table-level grant on `items` does not imply USAGE/SELECT on
+// item_sku_seq. The admin client above can't catch a missing grant here
+// (service_role already bypasses this check), so this signs in as a real
+// user and inserts through THAT session, exercising the exact grant
+// supabase/migrations/0027_item_sku_sequence.sql adds.
+test("RLS/grants: a real signed-in session (not the service-role client) can insert an item and get a generated sku", async () => {
+  const admin = createAdminClient();
+  const runId = randomUUID().slice(0, 8);
+  const email = `test-sku-seq-${runId}@example.com`;
+  const password = "test-password-123";
+  const { data: user } = await admin.auth.admin.createUser({
+    email, password, email_confirm: true,
+  });
+
+  try {
+    const anon = createAnonClient();
+    await anon.auth.signInWithPassword({ email, password });
+    const { data, error } = await anon
+      .from("items")
+      .insert({ name: `sku-seq-real-session-${runId}` })
+      .select("sku")
+      .single();
+    expect(error).toBeNull();
+    expect(data!.sku).toMatch(/^AB\d{5,}$/);
+    await admin.from("items").delete().eq("sku", data!.sku);
+  } finally {
+    await admin.from("profiles").delete().eq("id", user!.user!.id);
+    await admin.auth.admin.deleteUser(user!.user!.id);
+  }
+});
