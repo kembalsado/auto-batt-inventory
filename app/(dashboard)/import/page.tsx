@@ -6,7 +6,6 @@ import type { OpeningStockRow } from "@/lib/import";
 import { Button } from "@/components/ui/button";
 
 interface DraftRow {
-  sku: string;
   name: string;
   category: string;
   qty: string;
@@ -15,7 +14,7 @@ interface DraftRow {
 }
 
 function emptyRow(): DraftRow {
-  return { sku: "", name: "", category: "", qty: "", lastKnownUnitCost: "", lowStockThreshold: "" };
+  return { name: "", category: "", qty: "", lastKnownUnitCost: "", lowStockThreshold: "" };
 }
 
 /**
@@ -61,7 +60,6 @@ export default function ImportPage() {
     setErrors([]);
 
     const payload: OpeningStockRow[] = rows.map((row) => ({
-      sku: row.sku.trim(),
       name: row.name.trim(),
       category: row.category.trim(),
       qty: Number(row.qty),
@@ -104,7 +102,6 @@ export default function ImportPage() {
           <table className="min-w-full text-left text-sm">
             <thead>
               <tr className="border-b border-border text-muted-foreground">
-                <th className="py-2 pr-2 font-medium">SKU</th>
                 <th className="py-2 pr-2 font-medium">Name</th>
                 <th className="py-2 pr-2 font-medium">Category</th>
                 <th className="py-2 pr-2 font-medium">Qty</th>
@@ -117,14 +114,6 @@ export default function ImportPage() {
               {rows.map((row, index) => (
                 <Fragment key={index}>
                   <tr className="border-b border-border">
-                    <td className="py-2 pr-2">
-                      <input
-                        required
-                        value={row.sku}
-                        onChange={(e) => updateRow(index, "sku", e.target.value)}
-                        className="w-28 rounded-md border border-border px-2 py-1"
-                      />
-                    </td>
                     <td className="py-2 pr-2">
                       <input
                         required
@@ -190,7 +179,7 @@ export default function ImportPage() {
                   </tr>
                   {errorsByRow.has(index) && (
                     <tr>
-                      <td colSpan={7} className="pb-2 text-sm text-destructive" role="alert">
+                      <td colSpan={6} className="pb-2 text-sm text-destructive" role="alert">
                         Row {index + 1}: {errorsByRow.get(index)}
                       </td>
                     </tr>
