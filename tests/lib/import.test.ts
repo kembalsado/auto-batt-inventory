@@ -14,12 +14,12 @@ let ASSISTANT_ID: string;
 
 // Every item, category, batch, movement, and audit_log row created by this
 // file's tests is tracked here and deleted in afterAll, so the suite is
-// safely rerunnable without a manual `supabase db reset` (items.sku is
-// unique, so a leftover row would otherwise fail the next run).
+// safely rerunnable without a manual `supabase db reset` (categories.name
+// is unique, so a leftover row would otherwise fail the next run).
 const createdItemIds: string[] = [];
 const createdCategoryNames = new Set<string>();
 
-// Unique per run so reruns never collide on items.sku/categories.name.
+// Unique per run so reruns never collide on categories.name.
 const runId = randomUUID().slice(0, 8);
 
 const PASSWORD = "test-password-123";
@@ -63,9 +63,9 @@ async function signedInOwnerClient(): Promise<SupabaseClient> {
   return client;
 }
 
-async function trackItemBySku(sku: string) {
+async function trackItemByName(name: string) {
   const admin = createAdminClient();
-  const { data } = await admin.from("items").select("id").eq("sku", sku).single();
+  const { data } = await admin.from("items").select("id").eq("name", name).single();
   if (data) createdItemIds.push(data.id);
 }
 
@@ -145,13 +145,11 @@ afterAll(async () => {
 
 test("importOpeningStock creates one item and one opening_stock batch per row", async () => {
   const admin = createAdminClient();
-  const sku = `AB-${runId}-100`;
   const categoryName = `Batteries-${runId}`;
   createdCategoryNames.add(categoryName);
 
   const result = await importOpeningStock(admin, OWNER_ID, [
     {
-      sku,
       name: "Test Battery",
       category: categoryName,
       qty: 18,
@@ -164,7 +162,7 @@ test("importOpeningStock creates one item and one opening_stock batch per row", 
   const { data: item } = await admin
     .from("items")
     .select("id, category_id")
-    .eq("sku", sku)
+    .eq("name", "Test Battery")
     .single();
   expect(item).not.toBeNull();
   createdItemIds.push(item!.id);
@@ -208,44 +206,14 @@ test("importOpeningStock creates one item and one opening_stock batch per row", 
   expect(log?.entity_type).toBe("stock_movement");
 });
 
-test("importOpeningStock reports a clear per-row error for a SKU that already exists", async () => {
-  const admin = createAdminClient();
-  const sku = `AB-${runId}-101`;
-  const categoryName = `Batteries-${runId}`;
-  createdCategoryNames.add(categoryName);
-
-  const first = await importOpeningStock(admin, OWNER_ID, [
-    { sku, name: "Existing", category: categoryName, qty: 5, lastKnownUnitCost: 1000 },
-  ]);
-  expect(first.succeeded).toBe(1);
-  await trackItemBySku(sku);
-
-  const result = await importOpeningStock(admin, OWNER_ID, [
-    { sku, name: "Existing", category: categoryName, qty: 5, lastKnownUnitCost: 1000 },
-  ]);
-  expect(result.succeeded).toBe(0);
-  expect(result.errors[0].message).toMatch(/already exists/i);
-
-  const { data: items } = await admin.from("items").select("id").eq("sku", sku);
-  expect(items).toHaveLength(1);
-});
-
 test("importOpeningStock processes remaining rows after one row fails, and reuses an existing category by name", async () => {
   const admin = createAdminClient();
-  const dupSku = `AB-${runId}-102`;
-  const okSku = `AB-${runId}-103`;
   const categoryName = `Batteries-${runId}`;
   createdCategoryNames.add(categoryName);
 
-  await importOpeningStock(admin, OWNER_ID, [
-    { sku: dupSku, name: "Dup", category: categoryName, qty: 3, lastKnownUnitCost: 500 },
-  ]);
-  await trackItemBySku(dupSku);
-
   const result = await importOpeningStock(admin, OWNER_ID, [
-    { sku: dupSku, name: "Dup", category: categoryName, qty: 3, lastKnownUnitCost: 500 },
+    { name: "Bad Qty", category: categoryName, qty: 0, lastKnownUnitCost: 500 },
     {
-      sku: okSku,
       name: "OK Item",
       category: categoryName,
       qty: 7,
@@ -261,7 +229,7 @@ test("importOpeningStock processes remaining rows after one row fails, and reuse
   const { data: item } = await admin
     .from("items")
     .select("id, low_stock_threshold")
-    .eq("sku", okSku)
+    .eq("name", "OK Item")
     .single();
   expect(item).not.toBeNull();
   createdItemIds.push(item!.id);
@@ -279,13 +247,10 @@ test("importOpeningStock rejects a row with qty <= 0 or a negative unit cost, wi
   const admin = createAdminClient();
   const categoryName = `Batteries-${runId}`;
   createdCategoryNames.add(categoryName);
-  const zeroQtySku = `AB-${runId}-200`;
-  const negativeCostSku = `AB-${runId}-201`;
 
   const result = await importOpeningStock(admin, OWNER_ID, [
-    { sku: zeroQtySku, name: "Zero Qty", category: categoryName, qty: 0, lastKnownUnitCost: 100 },
+    { name: "Zero Qty", category: categoryName, qty: 0, lastKnownUnitCost: 100 },
     {
-      sku: negativeCostSku,
       name: "Negative Cost",
       category: categoryName,
       qty: 5,
@@ -301,7 +266,7 @@ test("importOpeningStock rejects a row with qty <= 0 or a negative unit cost, wi
   const { data: items } = await admin
     .from("items")
     .select("id")
-    .in("sku", [zeroQtySku, negativeCostSku]);
+    .in("name", ["Zero Qty", "Negative Cost"]);
   expect(items).toHaveLength(0);
 });
 
@@ -309,7 +274,6 @@ test("importOpeningStock cleans up the item, batch, and movement it already wrot
   const admin = createAdminClient();
   const categoryName = `Batteries-${runId}`;
   createdCategoryNames.add(categoryName);
-  const sku = `AB-${runId}-202`;
   // Distinctive values unused by any other test in this file, so a
   // leftover row can be detected unambiguously without needing the
   // (already-deleted) item's id.
@@ -323,7 +287,6 @@ test("importOpeningStock cleans up the item, batch, and movement it already wrot
 
   const result = await importOpeningStock(wrapped, OWNER_ID, [
     {
-      sku,
       name: "Will Roll Back",
       category: categoryName,
       qty: distinctiveQty,
@@ -338,7 +301,10 @@ test("importOpeningStock cleans up the item, batch, and movement it already wrot
   // failed.
   expect(result.errors[0].message).not.toMatch(/cleanup failed/i);
 
-  const { data: items } = await admin.from("items").select("id").eq("sku", sku);
+  const { data: items } = await admin
+    .from("items")
+    .select("id")
+    .eq("name", "Will Roll Back");
   expect(items).toHaveLength(0);
 
   const { data: leftoverBatches } = await admin
@@ -365,15 +331,14 @@ test("importOpeningStockAsOwner rejects a non-owner actor and creates nothing", 
   const admin = createAdminClient();
   const categoryName = `Batteries-${runId}`;
   createdCategoryNames.add(categoryName);
-  const sku = `AB-${runId}-300`;
 
   await expect(
     importOpeningStockAsOwner(admin, ASSISTANT_ID, [
-      { sku, name: "Blocked", category: categoryName, qty: 5, lastKnownUnitCost: 100 },
+      { name: "Blocked", category: categoryName, qty: 5, lastKnownUnitCost: 100 },
     ])
   ).rejects.toThrow(ForbiddenError);
 
-  const { data: items } = await admin.from("items").select("id").eq("sku", sku);
+  const { data: items } = await admin.from("items").select("id").eq("name", "Blocked");
   expect(items).toHaveLength(0);
 });
 
@@ -381,13 +346,12 @@ test("importOpeningStockAsOwner succeeds for an owner", async () => {
   const admin = createAdminClient();
   const categoryName = `Batteries-${runId}`;
   createdCategoryNames.add(categoryName);
-  const sku = `AB-${runId}-301`;
 
   const result = await importOpeningStockAsOwner(admin, OWNER_ID, [
-    { sku, name: "Allowed", category: categoryName, qty: 5, lastKnownUnitCost: 100 },
+    { name: "Allowed", category: categoryName, qty: 5, lastKnownUnitCost: 100 },
   ]);
   expect(result.succeeded).toBe(1);
-  await trackItemBySku(sku);
+  await trackItemByName("Allowed");
 });
 
 // ---------------------------------------------------------------------
@@ -402,7 +366,6 @@ test("importOpeningStockAsOwner succeeds end-to-end through a REAL authenticated
   const ownerSession = await signedInOwnerClient();
   const categoryName = `Batteries-RealSession-${runId}`;
   createdCategoryNames.add(categoryName);
-  const sku = `AB-${runId}-400`;
 
   // Before the `.select("id")` fix in lib/import.ts, this came back
   // { succeeded: 0, errors: [{ message: "permission denied for table
@@ -410,7 +373,6 @@ test("importOpeningStockAsOwner succeeds end-to-end through a REAL authenticated
   // user while every admin-client test above kept passing.
   const result = await importOpeningStockAsOwner(ownerSession, OWNER_ID, [
     {
-      sku,
       name: "Real Session Battery",
       category: categoryName,
       qty: 9,
@@ -428,7 +390,7 @@ test("importOpeningStockAsOwner succeeds end-to-end through a REAL authenticated
   const { data: item } = await admin
     .from("items")
     .select("id, name, low_stock_threshold")
-    .eq("sku", sku)
+    .eq("name", "Real Session Battery")
     .single();
   expect(item).not.toBeNull();
   createdItemIds.push(item!.id);
@@ -468,7 +430,6 @@ test("a cleanup that silently deletes nothing is reported as a cleanup failure, 
   const ownerSession = await signedInOwnerClient();
   const categoryName = `Batteries-RealSession-${runId}`;
   createdCategoryNames.add(categoryName);
-  const sku = `AB-${runId}-401`;
 
   // Force the audit insert to fail *after* the item/batch/movement have
   // been written, so cleanup runs — over a real owner session, which (per
@@ -485,7 +446,6 @@ test("a cleanup that silently deletes nothing is reported as a cleanup failure, 
 
   const result = await importOpeningStock(wrapped, OWNER_ID, [
     {
-      sku,
       name: "Cleanup Cannot Remove",
       category: categoryName,
       qty: 4,
@@ -512,7 +472,7 @@ test("a cleanup that silently deletes nothing is reported as a cleanup failure, 
   const { data: leftover } = await admin
     .from("items")
     .select("id")
-    .eq("sku", sku)
+    .eq("name", "Cleanup Cannot Remove")
     .single();
   expect(leftover).not.toBeNull();
   createdItemIds.push(leftover!.id);
