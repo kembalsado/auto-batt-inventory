@@ -36,11 +36,12 @@ let ASSISTANT_EMAIL: string;
 let categoryId: string;
 let itemWithStockId: string;
 let itemNoStockId: string;
+let inactiveItemId: string;
+let ownIds: string[];
 const createdItemIds: string[] = [];
 const createdMakeIds: string[] = [];
 
 const runId = randomUUID().slice(0, 8);
-const skuPrefix = `AB-SL-${runId}`;
 
 // app_settings is a single GLOBAL row (see tests/lib/cost-visibility.test.ts
 // for the caveat) — this file flips show_cost_to_assistant, so it saves
@@ -74,7 +75,6 @@ beforeAll(async () => {
   categoryId = category.id;
 
   const itemWithStock = await createItem(admin, OWNER_ID, {
-    sku: `${skuPrefix}-001`,
     name: "12V Battery",
     categoryId,
     unit: "pcs",
@@ -101,7 +101,6 @@ beforeAll(async () => {
   // A second active item with no stock movements at all, to prove it
   // still appears (qtyOnHand 0) and doesn't blow up cost computation.
   const itemNoStock = await createItem(admin, OWNER_ID, {
-    sku: `${skuPrefix}-002`,
     name: "6V Battery",
     categoryId,
     unit: "pcs",
@@ -111,13 +110,15 @@ beforeAll(async () => {
 
   // An inactive item must never show up in the stock list.
   const inactiveItem = await createItem(admin, OWNER_ID, {
-    sku: `${skuPrefix}-003`,
     name: "Inactive Battery",
     categoryId,
     unit: "pcs",
   });
-  createdItemIds.push(inactiveItem.id);
-  await admin.from("items").update({ is_active: false }).eq("id", inactiveItem.id);
+  inactiveItemId = inactiveItem.id;
+  createdItemIds.push(inactiveItemId);
+  await admin.from("items").update({ is_active: false }).eq("id", inactiveItemId);
+
+  ownIds = [itemWithStockId, itemNoStockId, inactiveItemId];
 });
 
 afterAll(async () => {
@@ -166,7 +167,7 @@ test("buildStockListRows omits cost fields for an assistant when cost is hidden"
 
   const assistantClient = await signIn(ASSISTANT_EMAIL);
   const rows = await buildStockListRows(assistantClient, "assistant");
-  const ownRows = rows.filter((r) => r.sku.startsWith(skuPrefix));
+  const ownRows = rows.filter((r) => ownIds.includes(r.id));
 
   expect(ownRows.length).toBeGreaterThan(0);
   expect(ownRows.every((r) => r.unitCost === undefined && r.inventoryValue === undefined)).toBe(
@@ -180,7 +181,7 @@ test("buildStockListRows omits cost fields for an assistant when cost is hidden"
 test("buildStockListRows includes cost fields for the owner", async () => {
   const ownerClient = await signIn(OWNER_EMAIL);
   const rows = await buildStockListRows(ownerClient, "owner");
-  const ownRows = rows.filter((r) => r.sku.startsWith(skuPrefix));
+  const ownRows = rows.filter((r) => ownIds.includes(r.id));
 
   expect(ownRows.length).toBeGreaterThan(0);
   expect(ownRows.some((r) => typeof r.unitCost === "number")).toBe(true);
@@ -193,7 +194,7 @@ test("buildStockListRows includes cost fields for an assistant once the owner sh
 
   const assistantClient = await signIn(ASSISTANT_EMAIL);
   const rows = await buildStockListRows(assistantClient, "assistant");
-  const ownRows = rows.filter((r) => r.sku.startsWith(skuPrefix));
+  const ownRows = rows.filter((r) => ownIds.includes(r.id));
 
   expect(ownRows.some((r) => typeof r.unitCost === "number")).toBe(true);
 });
@@ -201,7 +202,7 @@ test("buildStockListRows includes cost fields for an assistant once the owner sh
 test("qtyOnHand sums qty_remaining across an item's batches", async () => {
   const ownerClient = await signIn(OWNER_EMAIL);
   const rows = await buildStockListRows(ownerClient, "owner");
-  const row = rows.find((r) => r.sku === `${skuPrefix}-001`);
+  const row = rows.find((r) => r.id === itemWithStockId);
 
   expect(row?.qtyOnHand).toBe(15);
 });
@@ -209,7 +210,7 @@ test("qtyOnHand sums qty_remaining across an item's batches", async () => {
 test("unitCost reflects the oldest remaining batch (FIFO), not the newest or an average", async () => {
   const ownerClient = await signIn(OWNER_EMAIL);
   const rows = await buildStockListRows(ownerClient, "owner");
-  const row = rows.find((r) => r.sku === `${skuPrefix}-001`);
+  const row = rows.find((r) => r.id === itemWithStockId);
 
   expect(row?.unitCost).toBe(100);
 });
@@ -217,7 +218,7 @@ test("unitCost reflects the oldest remaining batch (FIFO), not the newest or an 
 test("inventoryValue totals qty_remaining * unit_cost across all remaining batches", async () => {
   const ownerClient = await signIn(OWNER_EMAIL);
   const rows = await buildStockListRows(ownerClient, "owner");
-  const row = rows.find((r) => r.sku === `${skuPrefix}-001`);
+  const row = rows.find((r) => r.id === itemWithStockId);
 
   // 10 @ 100 + 5 @ 200 = 2000
   expect(row?.inventoryValue).toBe(2000);
@@ -226,7 +227,7 @@ test("inventoryValue totals qty_remaining * unit_cost across all remaining batch
 test("an item with no batches appears with qtyOnHand 0 and no unitCost", async () => {
   const ownerClient = await signIn(OWNER_EMAIL);
   const rows = await buildStockListRows(ownerClient, "owner");
-  const row = rows.find((r) => r.sku === `${skuPrefix}-002`);
+  const row = rows.find((r) => r.id === itemNoStockId);
 
   expect(row).toBeDefined();
   expect(row?.qtyOnHand).toBe(0);
@@ -237,7 +238,7 @@ test("an item with no batches appears with qtyOnHand 0 and no unitCost", async (
 test("an inactive item is excluded from the stock list", async () => {
   const ownerClient = await signIn(OWNER_EMAIL);
   const rows = await buildStockListRows(ownerClient, "owner");
-  const row = rows.find((r) => r.sku === `${skuPrefix}-003`);
+  const row = rows.find((r) => r.id === inactiveItemId);
 
   expect(row).toBeUndefined();
 });
@@ -251,7 +252,7 @@ test("an inactive item is excluded from the stock list", async () => {
 test("rows carry the item's id, so a list can link to /items/<id> without a second query", async () => {
   const ownerClient = await signIn(OWNER_EMAIL);
   const rows = await buildStockListRows(ownerClient, "owner");
-  const row = rows.find((r) => r.sku === `${skuPrefix}-001`);
+  const row = rows.find((r) => r.id === itemWithStockId);
 
   expect(row?.id).toBe(itemWithStockId);
 });
@@ -261,9 +262,9 @@ test("isLowStock uses the shared isLowStockQty rule against the global default t
   const rows = await buildStockListRows(ownerClient, "owner");
 
   // 15 on hand, default threshold 5 -> not low.
-  expect(rows.find((r) => r.sku === `${skuPrefix}-001`)?.isLowStock).toBe(false);
+  expect(rows.find((r) => r.id === itemWithStockId)?.isLowStock).toBe(false);
   // 0 on hand -> at or below the threshold -> low.
-  expect(rows.find((r) => r.sku === `${skuPrefix}-002`)?.isLowStock).toBe(true);
+  expect(rows.find((r) => r.id === itemNoStockId)?.isLowStock).toBe(true);
 });
 
 test("isLowStock honours an item's own threshold over the global default", async () => {
@@ -277,7 +278,7 @@ test("isLowStock honours an item's own threshold over the global default", async
 
   const ownerClient = await signIn(OWNER_EMAIL);
   const rows = await buildStockListRows(ownerClient, "owner");
-  expect(rows.find((r) => r.sku === `${skuPrefix}-001`)?.isLowStock).toBe(true);
+  expect(rows.find((r) => r.id === itemWithStockId)?.isLowStock).toBe(true);
 
   await admin
     .from("items")
@@ -289,23 +290,23 @@ test("includeInactive brings deactivated items back, marked as inactive", async 
   const ownerClient = await signIn(OWNER_EMAIL);
 
   const defaultRows = await buildStockListRows(ownerClient, "owner");
-  expect(defaultRows.find((r) => r.sku === `${skuPrefix}-003`)).toBeUndefined();
+  expect(defaultRows.find((r) => r.id === inactiveItemId)).toBeUndefined();
   expect(defaultRows.every((r) => r.isActive)).toBe(true);
 
   const allRows = await buildStockListRows(ownerClient, "owner", {
     includeInactive: true,
   });
-  const inactive = allRows.find((r) => r.sku === `${skuPrefix}-003`);
+  const inactive = allRows.find((r) => r.id === inactiveItemId);
   expect(inactive).toBeDefined();
   expect(inactive?.isActive).toBe(false);
   // The active ones still come through, still flagged active.
-  expect(allRows.find((r) => r.sku === `${skuPrefix}-001`)?.isActive).toBe(true);
+  expect(allRows.find((r) => r.id === itemWithStockId)?.isActive).toBe(true);
 });
 
 test("rows carry the item's category name and unit", async () => {
   const ownerClient = await signIn(OWNER_EMAIL);
   const rows = await buildStockListRows(ownerClient, "owner");
-  const row = rows.find((r) => r.sku === `${skuPrefix}-001`);
+  const row = rows.find((r) => r.id === itemWithStockId);
 
   expect(row?.category).toBe(`Batteries-SL-${runId}`);
   expect(row?.unit).toBe("pcs");
@@ -316,7 +317,7 @@ test("buildStockListRows shows the first tag alone when an item has exactly one 
   const admin = createAdminClient();
   const make = await createCarMake(admin, OWNER_ID, `StockListTest-Make-${runId}`);
   createdMakeIds.push(make.id);
-  const item = await createItem(admin, OWNER_ID, { sku: `${skuPrefix}-VEH`, name: "Vehicle item", categoryId, unit: "pcs" });
+  const item = await createItem(admin, OWNER_ID, { name: "Vehicle item", categoryId, unit: "pcs" });
   createdItemIds.push(item.id);
   await replaceFitmentsForItem(admin, item.id, [{ makeId: make.id, model: "Vios", variant: "1.3 E CVT", yearFrom: 2017, yearTo: 2017 }]);
   const rows = await buildStockListRows(admin, "owner", { includeInactive: true });
@@ -326,7 +327,7 @@ test("buildStockListRows shows the first tag alone when an item has exactly one 
 
 test("buildStockListRows shows the first tag plus a count, but search text covers every tag", async () => {
   const admin = createAdminClient();
-  const item = await createItem(admin, OWNER_ID, { sku: `${skuPrefix}-MULTI`, name: "Multi vehicle item", categoryId, unit: "pcs" });
+  const item = await createItem(admin, OWNER_ID, { name: "Multi vehicle item", categoryId, unit: "pcs" });
   createdItemIds.push(item.id);
   await replaceFitmentsForItem(admin, item.id, [
     { makeId: null, model: "Wigo", variant: null, yearFrom: null, yearTo: null },
@@ -340,7 +341,7 @@ test("buildStockListRows shows the first tag plus a count, but search text cover
 
 test("buildStockListRows falls back to an em dash and empty search text when an item has no fitments", async () => {
   const admin = createAdminClient();
-  const item = await createItem(admin, OWNER_ID, { sku: `${skuPrefix}-NOVEH`, name: "No vehicle item", categoryId, unit: "pcs" });
+  const item = await createItem(admin, OWNER_ID, { name: "No vehicle item", categoryId, unit: "pcs" });
   createdItemIds.push(item.id);
   const rows = await buildStockListRows(admin, "owner", { includeInactive: true });
   const row = rows.find((r) => r.id === item.id);
