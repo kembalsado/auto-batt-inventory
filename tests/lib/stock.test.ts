@@ -93,7 +93,6 @@ beforeAll(async () => {
   categoryId = category.id;
 
   const item = await createItem(admin, OWNER_ID, {
-    sku: `AB-${runId}-001`,
     name: "12V Battery",
     categoryId,
     unit: "pcs",
@@ -103,7 +102,6 @@ beforeAll(async () => {
 
   // No item-level threshold set -> falls back to app_settings (3).
   const item2 = await createItem(admin, OWNER_ID, {
-    sku: `AB-${runId}-002`,
     name: "6V Battery",
     categoryId,
     unit: "pcs",
@@ -113,7 +111,6 @@ beforeAll(async () => {
 
   // Item-level threshold explicitly set to 5, overriding the default.
   const item3 = await createItem(admin, OWNER_ID, {
-    sku: `AB-${runId}-003`,
     name: "24V Battery",
     categoryId,
     unit: "pcs",
@@ -125,7 +122,6 @@ beforeAll(async () => {
   // Item-level threshold set higher than default, so plenty of stock is
   // NOT low even though it would be below the global default.
   const item4 = await createItem(admin, OWNER_ID, {
-    sku: `AB-${runId}-004`,
     name: "48V Battery",
     categoryId,
     unit: "pcs",

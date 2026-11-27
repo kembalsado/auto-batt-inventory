@@ -31,7 +31,7 @@ let itemId5: string;
 const createdItemIds: string[] = [];
 const createdCategoryIds: string[] = [];
 
-// Unique per run so reruns never collide on items.sku/categories.name.
+// Unique per run so reruns never collide on categories.name.
 const runId = randomUUID().slice(0, 8);
 
 beforeAll(async () => {

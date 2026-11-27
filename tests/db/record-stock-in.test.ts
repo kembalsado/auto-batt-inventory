@@ -18,7 +18,7 @@ const createdBatchIds: string[] = [];
 const createdCategoryIds: string[] = [];
 const createdItemIds: string[] = [];
 
-// Unique per run so reruns never collide on items.sku/categories.name.
+// Unique per run so reruns never collide on categories.name.
 const runId = randomUUID().slice(0, 8);
 
 beforeAll(async () => {

@@ -38,7 +38,6 @@ let wellStockedItemId: string;
 const createdItemIds: string[] = [];
 
 const runId = randomUUID().slice(0, 8);
-const skuPrefix = `AB-DS-${runId}`;
 
 // app_settings is a single GLOBAL row (see tests/lib/cost-visibility.test.ts
 // for the caveat) — this describe block pins default_low_stock_threshold,

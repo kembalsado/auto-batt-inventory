@@ -23,7 +23,7 @@ function createAnonClient() {
   );
 }
 
-// Unique per run so reruns never collide on items.sku/categories.name, and
+// Unique per run so reruns never collide on categories.name, and
 // so this file's audit_log rows are distinguishable from every other test
 // file's (several of which also call createItem, which writes its own
 // "item.created" row — see the audit.test.ts fix in the same commit).

@@ -43,7 +43,6 @@ describe("DELETE /api/items/[id]", () => {
     });
     createdUserIds.push(assistant!.user!.id);
     const item = await createItem(admin, assistant!.user!.id, {
-      sku: "AB-ROUTE-DEL-OK",
       name: "Route Delete Me",
       categoryId: null,
       unit: "pcs",
@@ -70,7 +69,6 @@ describe("DELETE /api/items/[id]", () => {
     });
     createdUserIds.push(assistant!.user!.id);
     const item = await createItem(admin, assistant!.user!.id, {
-      sku: "AB-ROUTE-DEL-BLOCKED",
       name: "Route Blocks Delete",
       categoryId: null,
       unit: "pcs",
@@ -115,7 +113,6 @@ describe("DELETE /api/items/[id]", () => {
     });
     createdUserIds.push(assistant!.user!.id);
     const item = await createItem(admin, assistant!.user!.id, {
-      sku: "AB-ROUTE-DEL-NOAUTH",
       name: "No auth",
       categoryId: null,
       unit: "pcs",

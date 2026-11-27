@@ -81,7 +81,6 @@ describe("getPurchasesByDate / getStockOutValueByDate", () => {
     createdCategoryIds.push(category.id);
 
     const item = await createItem(admin, OWNER_ID, {
-      sku: `RPT-${runId}-001`,
       name: "Reports Test Item",
       categoryId: category.id,
       unit: "pcs",
@@ -129,7 +128,6 @@ describe("getPurchasesByDate / getStockOutValueByDate", () => {
       const category = await createCategory(admin, OWNER_ID, `Reports-B-${runId}`);
       createdCategoryIds.push(category.id);
       const itemB = await createItem(admin, OWNER_ID, {
-        sku: `RPT-B-${runId}`,
         name: "Reports Test Item B",
         categoryId: category.id,
         unit: "pcs",
@@ -235,7 +233,6 @@ describe("getPurchasesByDate / getStockOutValueByDate", () => {
         const category = await createCategory(admin, OWNER_ID, `Reports-Chunk-${runId}`);
         createdCategoryIds.push(category.id);
         const chunkItem = await createItem(admin, OWNER_ID, {
-          sku: `RPT-CHUNK-${runId}`,
           name: "Reports Chunking Test Item",
           categoryId: category.id,
           unit: "pcs",
@@ -397,7 +394,6 @@ describe("getPurchasesByDate / getStockOutValueByDate", () => {
       const category = await createCategory(admin, OWNER_ID, `ItemActivity-Deact-${runId}`);
       createdCategoryIds.push(category.id);
       const item = await createItem(admin, OWNER_ID, {
-        sku: `IA-DEACT-${runId}`,
         name: "Deactivated Item",
         categoryId: category.id,
         unit: "pcs",
@@ -434,7 +430,6 @@ describe("getPurchasesByDate / getStockOutValueByDate", () => {
         const categoryA = await createCategory(admin, OWNER_ID, `ItemActivity-SumA-${runId}`);
         createdCategoryIds.push(categoryA.id);
         const itemA = await createItem(admin, OWNER_ID, {
-          sku: `IA-SUM-A-${runId}`,
           name: "Item Activity Sum Test A",
           categoryId: categoryA.id,
           unit: "pcs",
@@ -444,7 +439,6 @@ describe("getPurchasesByDate / getStockOutValueByDate", () => {
         const categoryB = await createCategory(admin, OWNER_ID, `ItemActivity-SumB-${runId}`);
         createdCategoryIds.push(categoryB.id);
         const itemB = await createItem(admin, OWNER_ID, {
-          sku: `IA-SUM-B-${runId}`,
           name: "Item Activity Sum Test B",
           categoryId: categoryB.id,
           unit: "pcs",
@@ -503,7 +497,6 @@ describe("getPurchasesByDate / getStockOutValueByDate", () => {
       const category = await createCategory(admin, OWNER_ID, `ItemActivity-Sort-${runId}`);
       createdCategoryIds.push(category.id);
       const item = await createItem(admin, OWNER_ID, {
-        sku: `IA-SORT-${runId}`,
         name: "Item Activity Sort Test",
         categoryId: category.id,
         unit: "pcs",
@@ -572,7 +565,6 @@ describe("getPurchasesByDate / getStockOutValueByDate", () => {
       const category = await createCategory(admin, OWNER_ID, `ItemActivityRange-${runId}`);
       createdCategoryIds.push(category.id);
       const item = await createItem(admin, OWNER_ID, {
-        sku: `IAR-${runId}`,
         name: "Item Activity Range Test Item",
         categoryId: category.id,
         unit: "pcs",
@@ -668,7 +660,6 @@ describe("getPurchasesByDate / getStockOutValueByDate", () => {
       const categoryA = await createCategory(admin, OWNER_ID, `ItemActivityRangeSumA-${runId}`);
       createdCategoryIds.push(categoryA.id);
       const itemA = await createItem(admin, OWNER_ID, {
-        sku: `IAR-SUM-A-${runId}`,
         name: "Item Activity Range Sum Test A",
         categoryId: categoryA.id,
         unit: "pcs",
@@ -678,7 +669,6 @@ describe("getPurchasesByDate / getStockOutValueByDate", () => {
       const categoryB = await createCategory(admin, OWNER_ID, `ItemActivityRangeSumB-${runId}`);
       createdCategoryIds.push(categoryB.id);
       const itemB = await createItem(admin, OWNER_ID, {
-        sku: `IAR-SUM-B-${runId}`,
         name: "Item Activity Range Sum Test B",
         categoryId: categoryB.id,
         unit: "pcs",
@@ -750,7 +740,6 @@ describe("getPurchasesByDate / getStockOutValueByDate", () => {
       const category = await createCategory(admin, OWNER_ID, `Reports-${label}-${runId}`);
       createdCategoryIds.push(category.id);
       const item = await createItem(admin, OWNER_ID, {
-        sku: `RPT-${label}-${runId}`,
         name: `Reports Composition Item ${label}`,
         categoryId: category.id,
         unit: "pcs",
