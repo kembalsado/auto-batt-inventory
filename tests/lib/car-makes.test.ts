@@ -178,7 +178,6 @@ test("deleteCarMake rejects deleting a car make that's still referenced by an it
   const category = await createCategory(supabase, OWNER_ID, `In Use Category-${runId}`);
   createdCategoryIds.push(category.id);
   const item = await createItem(supabase, OWNER_ID, {
-    sku: `AB-MAKE-INUSE-${make.id.slice(0, 8)}`,
     name: "Blocks delete",
     categoryId: category.id,
     unit: "pcs",

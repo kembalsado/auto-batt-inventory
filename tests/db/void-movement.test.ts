@@ -56,7 +56,6 @@ beforeAll(async () => {
   createdCategoryIds.push(category.id);
 
   const item = await createItem(admin, ASSISTANT_ID, {
-    sku: `AB-${runId}-001`,
     name: "12V Battery",
     categoryId: category.id,
     unit: "pcs",
@@ -65,7 +64,6 @@ beforeAll(async () => {
   itemId = item.id;
 
   const item2 = await createItem(admin, ASSISTANT_ID, {
-    sku: `AB-${runId}-002`,
     name: "6V Battery",
     categoryId: category.id,
     unit: "pcs",
@@ -74,7 +72,6 @@ beforeAll(async () => {
   itemId2 = item2.id;
 
   const item3 = await createItem(admin, ASSISTANT_ID, {
-    sku: `AB-${runId}-003`,
     name: "24V Battery",
     categoryId: category.id,
     unit: "pcs",
@@ -83,7 +80,6 @@ beforeAll(async () => {
   itemId3 = item3.id;
 
   const item4 = await createItem(admin, ASSISTANT_ID, {
-    sku: `AB-${runId}-004`,
     name: "48V Battery",
     categoryId: category.id,
     unit: "pcs",
@@ -92,7 +88,6 @@ beforeAll(async () => {
   itemId4 = item4.id;
 
   const item5 = await createItem(admin, ASSISTANT_ID, {
-    sku: `AB-${runId}-005`,
     name: "9V Battery",
     categoryId: category.id,
     unit: "pcs",

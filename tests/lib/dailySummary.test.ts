@@ -74,7 +74,6 @@ describe("buildDailySummary with fixtures", () => {
     // Plain item used for the IN/OUT grouping test — given plenty of stock
     // so it never incidentally counts as low stock too.
     const item = await createItem(admin, OWNER_ID, {
-      sku: `${skuPrefix}-001`,
       name: "12V Battery",
       categoryId,
       unit: "pcs",
@@ -92,7 +91,6 @@ describe("buildDailySummary with fixtures", () => {
     // pinned default of 3) -> exercises the default-threshold fallback
     // path of isLowStockQty.
     const lowStockItem = await createItem(admin, OWNER_ID, {
-      sku: `${skuPrefix}-002`,
       name: "6V Battery",
       categoryId,
       unit: "pcs",
@@ -115,7 +113,6 @@ describe("buildDailySummary with fixtures", () => {
     // qty on hand (20), so it must NOT show up as low stock even though a
     // naive "below the global default" check might be tempted to use 3.
     const wellStockedItem = await createItem(admin, OWNER_ID, {
-      sku: `${skuPrefix}-003`,
       name: "24V Battery",
       categoryId,
       unit: "pcs",

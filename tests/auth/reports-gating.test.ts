@@ -87,7 +87,6 @@ describe("GET /reports — assistant cost gating (Finding 2 regression)", () => 
     const category = await createCategory(admin, OWNER_ID, `Reports-Gating-${runId}`);
     createdCategoryIds.push(category.id);
     const item = await createItem(admin, OWNER_ID, {
-      sku: `RPT-GATE-${runId}`,
       name: "Reports Gating Test Item",
       categoryId: category.id,
       unit: "pcs",

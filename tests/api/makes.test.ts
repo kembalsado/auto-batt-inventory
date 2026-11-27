@@ -250,7 +250,6 @@ describe("DELETE /api/makes/[id]", () => {
       .single();
     createdCategoryIds.push(category!.id);
     const item = await createItem(admin, owner!.user!.id, {
-      sku: `AB-ROUTE-MAKE-INUSE-${make!.id.slice(0, 8)}`,
       name: "Blocks route delete",
       categoryId: category!.id,
       unit: "pcs",

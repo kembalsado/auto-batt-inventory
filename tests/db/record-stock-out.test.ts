@@ -38,7 +38,6 @@ beforeAll(async () => {
   createdCategoryIds.push(category.id);
 
   const item = await createItem(admin, ASSISTANT_ID, {
-    sku: `AB-${runId}-001`,
     name: "12V Battery",
     categoryId: category.id,
     unit: "pcs",
@@ -47,7 +46,6 @@ beforeAll(async () => {
   itemId = item.id;
 
   const item2 = await createItem(admin, ASSISTANT_ID, {
-    sku: `AB-${runId}-002`,
     name: "6V Battery",
     categoryId: category.id,
     unit: "pcs",
@@ -56,7 +54,6 @@ beforeAll(async () => {
   itemId2 = item2.id;
 
   const item3 = await createItem(admin, ASSISTANT_ID, {
-    sku: `AB-${runId}-003`,
     name: "24V Battery",
     categoryId: category.id,
     unit: "pcs",
@@ -65,7 +62,6 @@ beforeAll(async () => {
   itemId3 = item3.id;
 
   const item4 = await createItem(admin, ASSISTANT_ID, {
-    sku: `AB-${runId}-004`,
     name: "48V Battery",
     categoryId: category.id,
     unit: "pcs",
@@ -265,7 +261,6 @@ test("recordStockOut rejects a sale for an item with zero stock", async () => {
   const admin = createAdminClient();
   const category = await supabase.from("categories").select("id").limit(1).single();
   const zeroStockItem = await createItem(admin, ASSISTANT_ID, {
-    sku: `AB-${runId}-zero`,
     name: "No Stock Battery",
     categoryId: category.data!.id,
     unit: "pcs",
@@ -336,7 +331,6 @@ test("an authenticated assistant cannot read movement_allocations at all — uni
   // proving "the cost is there but unreachable", not "the table happened
   // to be empty".
   const seedItem = await createItem(admin, ASSISTANT_ID, {
-    sku: `AB-${runId}-alloc`,
     name: "Allocation Lockdown Battery",
     categoryId: createdCategoryIds[0],
     unit: "pcs",

@@ -67,7 +67,6 @@ beforeAll(async () => {
   // Writes an audit_log row: actor_id=OWNER_ID, action="item.created",
   // entity_type="item", entity_id=item.id.
   const item = await createItem(admin, OWNER_ID, {
-    sku: `AB-ACT-${runId}`,
     name: "Activity Test Battery",
     categoryId: category.id,
     unit: "pcs",
@@ -165,7 +164,6 @@ test("listAuditLog filtered by item returns that item's movement audit entries, 
 test("listAuditLog filtered by a different item does not leak this item's movements", async () => {
   const admin = createAdminClient();
   const otherItem = await createItem(admin, OWNER_ID, {
-    sku: `AB-ACT-OTHER-${runId}`,
     name: "Unrelated Battery",
     categoryId: createdCategoryIds[0],
     unit: "pcs",

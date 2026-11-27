@@ -65,34 +65,6 @@ test("describeError still handles real Errors and plain values", () => {
 
 // Proven against the real database rather than a hand-written object, so
 // the code this checks for is the code Postgres/PostgREST actually sends.
-test("isUniqueViolation recognises a real duplicate-SKU rejection", async () => {
-  const admin = createAdminClient();
-  const sku = `AB-ERR-${runId}`;
-
-  const item = await createItem(admin, ACTOR_ID, {
-    sku,
-    name: "First",
-    categoryId,
-    unit: "pcs",
-  });
-  createdItemIds.push(item.id);
-
-  let caught: unknown;
-  try {
-    await createItem(admin, ACTOR_ID, {
-      sku,
-      name: "Duplicate",
-      categoryId,
-      unit: "pcs",
-    });
-  } catch (err) {
-    caught = err;
-  }
-
-  expect(caught).toBeDefined();
-  expect(isUniqueViolation(caught)).toBe(true);
-});
-
 test("isUniqueViolation recognises a real duplicate-category-name rejection", async () => {
   const admin = createAdminClient();
   const name = `Errors-${runId}`;
@@ -119,10 +91,8 @@ test("isUniqueViolation is false for other failures", () => {
 
 test("isForeignKeyViolation recognises a real blocked-delete rejection", async () => {
   const admin = createAdminClient();
-  const sku = `AB-FK-${runId}`;
 
   const item = await createItem(admin, ACTOR_ID, {
-    sku,
     name: "FK test item",
     categoryId,
     unit: "pcs",

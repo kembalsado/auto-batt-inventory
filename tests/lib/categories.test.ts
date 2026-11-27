@@ -128,7 +128,6 @@ test("deleteCategory rejects deleting a category that's still referenced by an i
   const category = await createCategory(supabase, OWNER_ID, `In Use Category-${runId}`);
   createdCategoryIds.push(category.id);
   const item = await createItem(supabase, OWNER_ID, {
-    sku: `AB-CAT-INUSE-${category.id.slice(0, 8)}`,
     name: "Blocks delete",
     categoryId: category.id,
     unit: "pcs",

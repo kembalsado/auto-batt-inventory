@@ -78,13 +78,11 @@ describe("getMonthActivity", () => {
     createdCategoryIds.push(category.id);
 
     const itemA = await createItem(supabase, OWNER_ID, {
-      sku: `CAL-A-${randomUUID()}`,
       name: "Calendar Item A",
       categoryId: category.id,
       unit: "pcs",
     });
     const itemB = await createItem(supabase, OWNER_ID, {
-      sku: `CAL-B-${randomUUID()}`,
       name: "Calendar Item B",
       categoryId: category.id,
       unit: "pcs",
@@ -139,7 +137,6 @@ describe("getMonthActivity", () => {
     const category = await createCategory(supabase, OWNER_ID, `Calendar-${randomUUID()}`);
     createdCategoryIds.push(category.id);
     const item = await createItem(supabase, OWNER_ID, {
-      sku: `CAL-V-${randomUUID()}`,
       name: "Calendar Voided Item",
       categoryId: category.id,
       unit: "pcs",

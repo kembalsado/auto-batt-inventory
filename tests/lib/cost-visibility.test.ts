@@ -80,7 +80,6 @@ beforeAll(async () => {
   categoryId = category.id;
 
   const item = await createItem(admin, OWNER_ID, {
-    sku: `AB-${runId}-001`,
     name: "12V Battery",
     categoryId,
     unit: "pcs",
