@@ -27,7 +27,6 @@ export interface Item {
  * `replaceFitmentsForItem` — omitted (or `[]`) means "no vehicle tags".
  */
 export interface CreateItemInput {
-  sku: string;
   name: string;
   categoryId: string | null;
   unit: string;
@@ -65,7 +64,6 @@ export async function createItem(
   const { data, error } = await supabase
     .from("items")
     .insert({
-      sku: input.sku,
       name: input.name,
       category_id: input.categoryId,
       unit: input.unit,
@@ -128,7 +126,6 @@ export async function updateItem(
   const { data, error } = await supabase
     .from("items")
     .update({
-      sku: input.sku,
       name: input.name,
       category_id: input.categoryId,
       unit: input.unit,

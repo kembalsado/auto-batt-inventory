@@ -62,11 +62,9 @@ afterAll(async () => {
   await admin.auth.admin.deleteUser(ASSISTANT_ID);
 });
 
-test("createItem succeeds with a unique SKU and records an audit log entry", async () => {
+test("createItem assigns a generated SKU and records an audit log entry", async () => {
   const supabase = createAdminClient();
-  const sku = `AB-${runId}-001`;
   const item = await createItem(supabase, ASSISTANT_ID, {
-    sku,
     name: "12V Battery",
     categoryId,
     unit: "pcs",
@@ -74,7 +72,7 @@ test("createItem succeeds with a unique SKU and records an audit log entry", asy
   });
   createdItemIds.push(item.id);
 
-  expect(item.sku).toBe(sku);
+  expect(item.sku).toMatch(/^AB\d{5,}$/);
 
   const { data: log } = await supabase
     .from("audit_log")
@@ -85,32 +83,30 @@ test("createItem succeeds with a unique SKU and records an audit log entry", asy
   expect(log?.action).toBe("item.created");
 });
 
-test("createItem rejects a duplicate SKU", async () => {
+test("createItem assigns a distinct SKU to each new item", async () => {
   const supabase = createAdminClient();
-  const sku = `AB-${runId}-002`;
-  const item = await createItem(supabase, ASSISTANT_ID, {
-    sku,
-    name: "Battery",
+  const itemA = await createItem(supabase, ASSISTANT_ID, {
+    name: `Battery-A-${runId}`,
     categoryId,
     unit: "pcs",
   });
-  createdItemIds.push(item.id);
+  createdItemIds.push(itemA.id);
 
-  await expect(
-    createItem(supabase, ASSISTANT_ID, {
-      sku,
-      name: "Other",
-      categoryId,
-      unit: "pcs",
-    })
-  ).rejects.toThrow();
+  const itemB = await createItem(supabase, ASSISTANT_ID, {
+    name: `Battery-B-${runId}`,
+    categoryId,
+    unit: "pcs",
+  });
+  createdItemIds.push(itemB.id);
+
+  expect(itemA.sku).toMatch(/^AB\d{5,}$/);
+  expect(itemB.sku).toMatch(/^AB\d{5,}$/);
+  expect(itemA.sku).not.toBe(itemB.sku);
 });
 
 test("listItems returns created items", async () => {
   const supabase = createAdminClient();
-  const sku = `AB-${runId}-003`;
   const item = await createItem(supabase, ASSISTANT_ID, {
-    sku,
     name: "Alternator",
     categoryId,
     unit: "pcs",
@@ -119,7 +115,7 @@ test("listItems returns created items", async () => {
 
   const items = await listItems(supabase);
   const skus = items.map((i) => i.sku);
-  expect(skus).toContain(sku);
+  expect(skus).toContain(item.sku);
 });
 
 test("createItem writes fitments via replaceFitmentsForItem and they're readable afterward", async () => {
@@ -127,7 +123,7 @@ test("createItem writes fitments via replaceFitmentsForItem and they're readable
   const make = await createCarMake(supabase, ASSISTANT_ID, `ItemsFitment-Make-${runId}`);
   createdMakeIds.push(make.id);
   const item = await createItem(supabase, ASSISTANT_ID, {
-    sku: `ITEMS-FIT-${runId}`, name: "Vehicle item", categoryId, unit: "pcs",
+    name: "Vehicle item", categoryId, unit: "pcs",
     fitments: [{ makeId: make.id, model: "Vios", variant: "1.3 E CVT", yearFrom: 2017, yearTo: 2017 }],
   });
   createdItemIds.push(item.id);
@@ -138,7 +134,7 @@ test("createItem writes fitments via replaceFitmentsForItem and they're readable
 
 test("createItem with no fitments leaves the item with zero tags", async () => {
   const supabase = createAdminClient();
-  const item = await createItem(supabase, ASSISTANT_ID, { sku: `ITEMS-NOFIT-${runId}`, name: "General item", categoryId, unit: "pcs" });
+  const item = await createItem(supabase, ASSISTANT_ID, { name: "General item", categoryId, unit: "pcs" });
   createdItemIds.push(item.id);
   expect(await listFitmentsForItem(supabase, item.id)).toEqual([]);
 });
@@ -151,35 +147,35 @@ test("createItem leaves no orphaned item behind when the fitments write fails", 
   // must then delete the item it just created — otherwise the user's
   // retry hits "duplicate SKU" on a tag-less, audit-less ghost row.
   const supabase = createAdminClient();
-  const sku = `ITEMS-FIT-FAIL-${runId}`;
+  const name = `Doomed-${runId}`;
   const missingMakeId = randomUUID();
 
   await expect(
     createItem(supabase, ASSISTANT_ID, {
-      sku, name: "Doomed", categoryId, unit: "pcs",
+      name, categoryId, unit: "pcs",
       fitments: [{ makeId: missingMakeId, model: "Vios", variant: null, yearFrom: null, yearTo: null }],
     })
   ).rejects.toThrow();
 
-  const { data: survivors } = await supabase.from("items").select("id").eq("sku", sku);
+  const { data: survivors } = await supabase.from("items").select("id").eq("name", name);
   expect(survivors).toEqual([]);
 
-  // The same sku is therefore free again — the retry a real user makes.
+  // The same name is therefore free again — the retry a real user makes.
   const retried = await createItem(supabase, ASSISTANT_ID, {
-    sku, name: "Doomed", categoryId, unit: "pcs",
+    name, categoryId, unit: "pcs",
   });
   createdItemIds.push(retried.id);
-  expect(retried.sku).toBe(sku);
+  expect(retried.sku).toMatch(/^AB\d+$/);
 });
 
 test("updateItem changes an item's fields and writes an item.updated audit entry", async () => {
   const supabase = createAdminClient();
   const item = await createItem(supabase, ASSISTANT_ID, {
-    sku: `ITEMS-UPD-${runId}`, name: "Before", categoryId, unit: "pcs",
+    name: "Before", categoryId, unit: "pcs",
   });
   createdItemIds.push(item.id);
   const updated = await updateItem(supabase, ASSISTANT_ID, item.id, {
-    sku: item.sku, name: "After", categoryId, unit: "pcs",
+    name: "After", categoryId, unit: "pcs",
   });
   expect(updated.name).toBe("After");
   const { data: log } = await supabase
@@ -187,20 +183,9 @@ test("updateItem changes an item's fields and writes an item.updated audit entry
   expect(log?.summary).toContain(item.sku);
 });
 
-test("updateItem rejects renaming an item's SKU to one that already exists", async () => {
-  const supabase = createAdminClient();
-  const a = await createItem(supabase, ASSISTANT_ID, { sku: `ITEMS-DUPA-${runId}`, name: "A", categoryId, unit: "pcs" });
-  const b = await createItem(supabase, ASSISTANT_ID, { sku: `ITEMS-DUPB-${runId}`, name: "B", categoryId, unit: "pcs" });
-  createdItemIds.push(a.id, b.id);
-  await expect(
-    updateItem(supabase, ASSISTANT_ID, b.id, { sku: a.sku, name: "B", categoryId, unit: "pcs" })
-  ).rejects.toThrow();
-});
-
 test("deleteItem removes an item with no history and records an audit log entry", async () => {
   const supabase = createAdminClient();
   const item = await createItem(supabase, ASSISTANT_ID, {
-    sku: `AB-DEL-OK-${runId}`,
     name: "Delete Me",
     categoryId,
     unit: "pcs",
@@ -217,13 +202,12 @@ test("deleteItem removes an item with no history and records an audit log entry"
     .eq("entity_id", item.id)
     .eq("action", "item.deleted")
     .single();
-  expect(log?.summary).toContain(`AB-DEL-OK-${runId}`);
+  expect(log?.summary).toContain(item.sku);
 });
 
 test("deleteItem rejects deleting an item that already has stock history", async () => {
   const supabase = createAdminClient();
   const item = await createItem(supabase, ASSISTANT_ID, {
-    sku: `AB-DEL-BLOCKED-${runId}`,
     name: "Blocks delete",
     categoryId,
     unit: "pcs",
