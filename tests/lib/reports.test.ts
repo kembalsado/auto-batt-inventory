@@ -307,7 +307,6 @@ describe("getPurchasesByDate / getStockOutValueByDate", () => {
       const category = await createCategory(admin, OWNER_ID, `ItemActivity-${runId}`);
       createdCategoryIds.push(category.id);
       const item = await createItem(admin, OWNER_ID, {
-        sku: `IA-${runId}`,
         name: "Item Activity Test Item",
         categoryId: category.id,
         unit: "pcs",
@@ -329,7 +328,7 @@ describe("getPurchasesByDate / getStockOutValueByDate", () => {
       const result = await getItemActivityByDate(ownerClient, admin, "2026-11-20");
       const row = result.find((r) => r.itemId === item.id)!;
       expect(row.name).toBe("Item Activity Test Item");
-      expect(row.sku).toBe(`IA-${runId}`);
+      expect(row.sku).toBe(item.sku);
       expect(row.movements).toHaveLength(2);
 
       const [inMovement, outMovement] = row.movements;

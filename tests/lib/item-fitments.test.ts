@@ -113,9 +113,9 @@ afterAll(async () => {
   await admin.auth.admin.deleteUser(ASSISTANT_ID);
 });
 
-async function newItem(sku: string) {
+async function newItem() {
   const admin = createAdminClient();
-  const item = await createItem(admin, ASSISTANT_ID, { sku, name: "x", categoryId, unit: "pcs" });
+  const item = await createItem(admin, ASSISTANT_ID, { name: "x", categoryId, unit: "pcs" });
   createdItemIds.push(item.id);
   return item;
 }
@@ -124,7 +124,7 @@ test("listFitmentsForItem returns an item's fitments oldest-first, with the make
   const admin = createAdminClient();
   const make = await createCarMake(admin, ASSISTANT_ID, `Fitments-Make-${runId}`);
   createdMakeIds.push(make.id);
-  const item = await newItem(`FIT-ORDER-${runId}`);
+  const item = await newItem();
   await admin.from("item_fitments").insert({ item_id: item.id, model: "Wigo", created_at: "2026-01-01T00:00:00Z" });
   await admin.from("item_fitments").insert({ item_id: item.id, make_id: make.id, model: "Terra", created_at: "2026-01-02T00:00:00Z" });
 
@@ -135,8 +135,8 @@ test("listFitmentsForItem returns an item's fitments oldest-first, with the make
 
 test("listFitmentsForItems bulk-fetches fitments for multiple items in one call, keyed by item id", async () => {
   const admin = createAdminClient();
-  const itemA = await newItem(`FIT-BULK-A-${runId}`);
-  const itemB = await newItem(`FIT-BULK-B-${runId}`);
+  const itemA = await newItem();
+  const itemB = await newItem();
   await replaceFitmentsForItem(admin, itemA.id, [{ makeId: null, model: "Wigo", variant: null, yearFrom: null, yearTo: null }]);
   await replaceFitmentsForItem(admin, itemB.id, [{ makeId: null, model: "Terra", variant: null, yearFrom: null, yearTo: null }]);
 
@@ -154,8 +154,8 @@ test("listFitmentsForItems chunks a long id list and merges every chunk's rows, 
   // the HTTP 414 lib/reports.ts measured at ~216 — and a merge bug across
   // chunks would show up here as a missing item or missing fitments.
   const admin = createAdminClient();
-  const first = await newItem(`FIT-CHUNK-A-${runId}`);
-  const second = await newItem(`FIT-CHUNK-B-${runId}`);
+  const first = await newItem();
+  const second = await newItem();
   await replaceFitmentsForItem(admin, first.id, [
     { makeId: null, model: "Chunk-Wigo", variant: null, yearFrom: null, yearTo: null },
     { makeId: null, model: "Chunk-Vios", variant: null, yearFrom: 2018, yearTo: 2021 },
@@ -177,7 +177,7 @@ test("listFitmentsForItems chunks a long id list and merges every chunk's rows, 
 
 test("replaceFitmentsForItem inserts every fitment when the item has none yet", async () => {
   const admin = createAdminClient();
-  const item = await newItem(`FIT-INSERT-${runId}`);
+  const item = await newItem();
   const result = await replaceFitmentsForItem(admin, item.id, [
     { makeId: null, model: "Wigo", variant: null, yearFrom: null, yearTo: null },
     { makeId: null, model: "Terra", variant: null, yearFrom: 2018, yearTo: 2021 },
@@ -196,7 +196,7 @@ test("replaceFitmentsForItem inserting 2+ fitments in one call preserves input o
   // created_at values removed the tie entirely).
   const admin = createAdminClient();
   for (let i = 0; i < 20; i++) {
-    const item = await newItem(`FIT-ORDER-RACE-${runId}-${i}`);
+    const item = await newItem();
     await replaceFitmentsForItem(admin, item.id, [
       { makeId: null, model: "Wigo", variant: null, yearFrom: null, yearTo: null },
       { makeId: null, model: "Terra", variant: null, yearFrom: null, yearTo: null },
@@ -210,7 +210,7 @@ test("replaceFitmentsForItem inserting 2+ fitments in one call preserves input o
 
 test("replaceFitmentsForItem keeps an existing fitment's id and created_at when it's resubmitted with its id", async () => {
   const admin = createAdminClient();
-  const item = await newItem(`FIT-KEEP-${runId}`);
+  const item = await newItem();
   const [existing] = await replaceFitmentsForItem(admin, item.id, [{ makeId: null, model: "Wigo", variant: null, yearFrom: null, yearTo: null }]);
 
   const result = await replaceFitmentsForItem(admin, item.id, [{ id: existing.id, makeId: null, model: "Wigo", variant: null, yearFrom: null, yearTo: null }]);
@@ -221,7 +221,7 @@ test("replaceFitmentsForItem keeps an existing fitment's id and created_at when 
 
 test("replaceFitmentsForItem deletes a fitment whose id is missing from the new list, and inserts any new ones", async () => {
   const admin = createAdminClient();
-  const item = await newItem(`FIT-DIFF-${runId}`);
+  const item = await newItem();
   const [a, b] = await replaceFitmentsForItem(admin, item.id, [
     { makeId: null, model: "A-Model", variant: null, yearFrom: null, yearTo: null },
     { makeId: null, model: "B-Model", variant: null, yearFrom: null, yearTo: null },
@@ -239,7 +239,7 @@ test("replaceFitmentsForItem deletes a fitment whose id is missing from the new 
 
 test("replaceFitmentsForItem with an empty array deletes every existing fitment for that item", async () => {
   const admin = createAdminClient();
-  const item = await newItem(`FIT-CLEAR-${runId}`);
+  const item = await newItem();
   await replaceFitmentsForItem(admin, item.id, [
     { makeId: null, model: "A-Model", variant: null, yearFrom: null, yearTo: null },
     { makeId: null, model: "B-Model", variant: null, yearFrom: null, yearTo: null },
@@ -250,7 +250,7 @@ test("replaceFitmentsForItem with an empty array deletes every existing fitment 
 });
 
 test("listDistinctVariants returns sorted distinct variant values from item_fitments", async () => {
-  const item = await newItem(`FIT-DISTINCT-${runId}`);
+  const item = await newItem();
   const admin = createAdminClient();
   await replaceFitmentsForItem(admin, item.id, [
     { makeId: null, model: `Fitments-Vios-${runId}`, variant: `Fitments-E-${runId}`, yearFrom: null, yearTo: null },
