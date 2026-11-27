@@ -9,7 +9,6 @@ import {
 import { listCategories } from "@/lib/categories";
 import { listCarMakes } from "@/lib/car-makes";
 import { listCarModels } from "@/lib/car-models";
-import { isUniqueViolation } from "@/lib/errors";
 import { Input } from "@/components/ui/input";
 import { SubmitButton } from "@/components/submit-button";
 import { Label } from "@/components/ui/label";
@@ -27,7 +26,6 @@ import { FitmentTagEditor, type FitmentChip } from "@/app/(dashboard)/items/fitm
 // field — see app/(dashboard)/items/new/page.tsx for the identical
 // mechanism on the Add form.
 interface RawItemFormFields {
-  sku: string;
   name: string;
   categoryId: string;
   unit: string;
@@ -37,13 +35,12 @@ interface RawItemFormFields {
 
 /**
  * Builds the query string for an error redirect back to an item form,
- * round-tripping every field the user submitted (not just `sku`) so a
- * failed submission doesn't silently discard edits to every other field.
- * See Finding 4 of the branch-wide review: on the Edit form specifically,
- * losing unsaved edits here meant the form re-rendered fully populated
- * from the item's last-saved (pre-edit) values, and a user who only
- * noticed the SKU error would re-save those stale values over their own
- * changes with no warning.
+ * round-tripping every field the user submitted so a failed submission
+ * doesn't silently discard edits to any field. See Finding 4 of the
+ * branch-wide review: on the Edit form specifically, losing unsaved edits
+ * here meant the form re-rendered fully populated from the item's
+ * last-saved (pre-edit) values, and a user would re-save those stale
+ * values over their own changes with no warning.
  */
 function buildErrorRedirectParams(
   error: string,
@@ -55,7 +52,6 @@ function buildErrorRedirectParams(
 async function updateItemAction(itemId: string, formData: FormData) {
   "use server";
 
-  const sku = String(formData.get("sku") ?? "").trim();
   const name = String(formData.get("name") ?? "").trim();
   const categoryIdRaw = String(formData.get("categoryId") ?? "").trim();
   const categoryId = categoryIdRaw || null;
@@ -71,7 +67,6 @@ async function updateItemAction(itemId: string, formData: FormData) {
   const fitments = parseFitmentsJson(fitmentsRaw);
 
   const rawFields: RawItemFormFields = {
-    sku,
     name,
     categoryId: categoryIdRaw,
     unit: unitRaw,
@@ -79,7 +74,7 @@ async function updateItemAction(itemId: string, formData: FormData) {
     fitments: fitmentsRaw,
   };
 
-  if (!sku || !name) {
+  if (!name) {
     redirect(
       `/items/${itemId}/edit?${buildErrorRedirectParams("missing-fields", rawFields)}`
     );
@@ -93,41 +88,19 @@ async function updateItemAction(itemId: string, formData: FormData) {
     redirect("/login");
   }
 
-  // Same reasoning as the add form (app/(dashboard)/items/new/page.tsx): a
-  // duplicate SKU is an everyday typo, not an exceptional condition, so
-  // it's caught here and fed back inline instead of crashing to Next.js's
-  // generic error page. The flag-then-redirect shape is deliberate —
-  // `redirect()` throws a NEXT_REDIRECT control-flow error, so calling it
-  // from inside the `try`/`catch` would have it swallowed by this handler.
-  let duplicateSku = false;
-  try {
-    await updateItem(supabase, user.id, itemId, {
-      sku,
-      name,
-      categoryId,
-      unit,
-      lowStockThreshold,
-      fitments,
-    });
-  } catch (error) {
-    if (!isUniqueViolation(error)) {
-      throw error;
-    }
-    duplicateSku = true;
-  }
-
-  if (duplicateSku) {
-    redirect(
-      `/items/${itemId}/edit?${buildErrorRedirectParams("duplicate-sku", rawFields)}`
-    );
-  }
+  await updateItem(supabase, user.id, itemId, {
+    name,
+    categoryId,
+    unit,
+    lowStockThreshold,
+    fitments,
+  });
 
   redirect(`/items/${itemId}`);
 }
 
 const ERROR_MESSAGES: Record<string, string> = {
-  "missing-fields": "SKU and name are both required.",
-  "duplicate-sku": "That SKU already exists — pick a different one.",
+  "missing-fields": "Name is required.",
 };
 
 export default async function EditItemPage({
@@ -137,7 +110,6 @@ export default async function EditItemPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{
     error?: string;
-    sku?: string;
     name?: string;
     categoryId?: string;
     unit?: string;
@@ -148,7 +120,6 @@ export default async function EditItemPage({
   const { id } = await params;
   const {
     error,
-    sku,
     name,
     categoryId,
     unit,
@@ -179,12 +150,11 @@ export default async function EditItemPage({
 
   // On a failed submit (`error` is set), the query params above carry
   // exactly what the user typed/selected — redisplay those, not the
-  // item's last-saved values, so other field edits survive a duplicate-SKU
-  // (or missing-fields) round trip. On first page load (`error` unset)
-  // there are no query params at all, so every field falls back to the
-  // item's stored value, same as before this fix.
+  // item's last-saved values, so other field edits survive a missing-name
+  // error round trip. On first page load (`error` unset) there are no
+  // query params at all, so every field falls back to the item's stored
+  // value, same as before this fix.
   const fromError = Boolean(error);
-  const skuValue = fromError ? sku ?? "" : item.sku;
   const nameValue = fromError ? name ?? "" : item.name;
   const categoryIdValue = fromError ? categoryId ?? "" : item.category_id ?? "";
   const unitValue = fromError ? unit ?? "" : item.unit;
@@ -244,14 +214,7 @@ export default async function EditItemPage({
 
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="sku">SKU</Label>
-          <Input
-            id="sku"
-            name="sku"
-            required
-            defaultValue={skuValue}
-            placeholder="AB-001"
-            className="h-11"
-          />
+          <Input id="sku" disabled value={item.sku} className="h-11" />
         </div>
 
         <div className="flex flex-col gap-1.5">
