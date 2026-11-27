@@ -5,7 +5,6 @@ import { parseFitmentsJson, listDistinctVariants } from "@/lib/item-fitments";
 import { listCategories } from "@/lib/categories";
 import { listCarMakes } from "@/lib/car-makes";
 import { listCarModels } from "@/lib/car-models";
-import { isUniqueViolation } from "@/lib/errors";
 import { Input } from "@/components/ui/input";
 import { SubmitButton } from "@/components/submit-button";
 import { Label } from "@/components/ui/label";
@@ -13,18 +12,14 @@ import { FitmentTagEditor, type FitmentChip } from "@/app/(dashboard)/items/fitm
 
 // Every field this form submits, as its raw (trimmed, still-a-string) form
 // value — round-tripped onto an error redirect via buildErrorRedirectParams
-// so a failed submission (missing fields, duplicate SKU) re-displays
-// exactly what the user typed/selected instead of discarding it. Mirrors
-// app/(dashboard)/items/[id]/edit/page.tsx's identical fix (Finding 4 of
-// the branch-wide review) — applied here too for consistency, even though
-// the Add form has no "stale saved data" to silently overwrite the way
-// Edit did; losing unsaved input on every field but SKU was still a real
-// (if lesser) annoyance. `fitments` is the tag editor's hidden-field JSON
-// string, round-tripped the same way as every other field — so a user who
-// adds a few vehicle tags and then hits a duplicate-SKU error gets them
-// back instead of having to re-enter them.
+// so a failed submission (missing name) re-displays exactly what the user
+// typed/selected instead of discarding it. Mirrors app/(dashboard)/items/[id]/edit/page.tsx's
+// identical fix (Finding 4 of the branch-wide review) — applied here too for
+// consistency. `fitments` is the tag editor's hidden-field JSON string,
+// round-tripped the same way as every other field — so a user who adds
+// a few vehicle tags and then hits a validation error gets them back
+// instead of having to re-enter them.
 interface RawItemFormFields {
-  sku: string;
   name: string;
   categoryId: string;
   unit: string;
@@ -42,7 +37,6 @@ function buildErrorRedirectParams(
 async function addItem(formData: FormData) {
   "use server";
 
-  const sku = String(formData.get("sku") ?? "").trim();
   const name = String(formData.get("name") ?? "").trim();
   const categoryIdRaw = String(formData.get("categoryId") ?? "").trim();
   const categoryId = categoryIdRaw || null;
@@ -58,7 +52,6 @@ async function addItem(formData: FormData) {
   const fitments = parseFitmentsJson(fitmentsRaw);
 
   const rawFields: RawItemFormFields = {
-    sku,
     name,
     categoryId: categoryIdRaw,
     unit: unitRaw,
@@ -66,7 +59,7 @@ async function addItem(formData: FormData) {
     fitments: fitmentsRaw,
   };
 
-  if (!sku || !name) {
+  if (!name) {
     redirect(`/items/new?${buildErrorRedirectParams("missing-fields", rawFields)}`);
   }
 
@@ -78,43 +71,19 @@ async function addItem(formData: FormData) {
     redirect("/login");
   }
 
-  // A duplicate SKU is an everyday typo, not an exceptional condition.
-  // Unhandled, Postgres's unique-constraint violation propagated straight
-  // out of this Server Action and crashed to Next.js's generic error
-  // page, losing everything else the user had typed. Caught here and fed
-  // back inline instead.
-  //
-  // The flag-then-redirect shape is deliberate: `redirect()` works by
-  // throwing a NEXT_REDIRECT control-flow error, so calling it from
-  // inside the `catch` (or inside the `try`) would have it swallowed by
-  // this very handler.
-  let duplicateSku = false;
-  try {
-    await createItem(supabase, user.id, {
-      sku,
-      name,
-      categoryId,
-      unit,
-      lowStockThreshold,
-      fitments,
-    });
-  } catch (error) {
-    if (!isUniqueViolation(error)) {
-      throw error;
-    }
-    duplicateSku = true;
-  }
-
-  if (duplicateSku) {
-    redirect(`/items/new?${buildErrorRedirectParams("duplicate-sku", rawFields)}`);
-  }
+  await createItem(supabase, user.id, {
+    name,
+    categoryId,
+    unit,
+    lowStockThreshold,
+    fitments,
+  });
 
   redirect("/items");
 }
 
 const ERROR_MESSAGES: Record<string, string> = {
-  "missing-fields": "SKU and name are both required.",
-  "duplicate-sku": "That SKU already exists — pick a different one.",
+  "missing-fields": "Name is required.",
 };
 
 export default async function NewItemPage({
@@ -122,7 +91,6 @@ export default async function NewItemPage({
 }: {
   searchParams: Promise<{
     error?: string;
-    sku?: string;
     name?: string;
     categoryId?: string;
     unit?: string;
@@ -132,7 +100,6 @@ export default async function NewItemPage({
 }) {
   const {
     error,
-    sku,
     name,
     categoryId,
     unit,
@@ -176,18 +143,6 @@ export default async function NewItemPage({
             {errorMessage}
           </p>
         )}
-
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="sku">SKU</Label>
-          <Input
-            id="sku"
-            name="sku"
-            required
-            defaultValue={sku ?? ""}
-            placeholder="AB-001"
-            className="h-11"
-          />
-        </div>
 
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="name">Name</Label>
