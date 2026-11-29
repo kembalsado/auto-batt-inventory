@@ -165,7 +165,7 @@ test("createItem leaves no orphaned item behind when the fitments write fails", 
     name, categoryId, unit: "pcs",
   });
   createdItemIds.push(retried.id);
-  expect(retried.sku).toMatch(/^AB\d+$/);
+  expect(retried.sku).toMatch(/^AB\d{5,}$/);
 });
 
 test("updateItem changes an item's fields and writes an item.updated audit entry", async () => {

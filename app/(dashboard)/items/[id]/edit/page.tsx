@@ -214,7 +214,7 @@ export default async function EditItemPage({
 
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="sku">SKU</Label>
-          <Input id="sku" disabled value={item.sku} className="h-11" />
+          <Input id="sku" readOnly value={item.sku} className="h-11" />
         </div>
 
         <div className="flex flex-col gap-1.5">

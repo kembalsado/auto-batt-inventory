@@ -30,8 +30,8 @@ function emptyRow(): DraftRow {
  * Submits the whole grid to `submitOpeningStockImport` (./actions.ts),
  * which forwards to `importOpeningStock` (lib/import.ts), and renders the
  * per-row error list for anything that failed rather than only a pass/
- * fail summary — a duplicate SKU or bad category for one row shouldn't
- * hide what happened to the rest of the batch.
+ * fail summary — a bad category or invalid qty/cost for one row
+ * shouldn't hide what happened to the rest of the batch.
  */
 export default function ImportPage() {
   const [rows, setRows] = useState<DraftRow[]>([emptyRow()]);
