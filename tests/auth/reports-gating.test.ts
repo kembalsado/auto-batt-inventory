@@ -201,6 +201,27 @@ describe("GET /reports — assistant cost gating (Finding 2 regression)", () => 
     expect(body).toContain("12,345.00");
   });
 
+  test("the Month-view day modal has Print/Export PDF/Export Excel links scoped to that one day", async () => {
+    const cookie = await signInCookieHeader(ownerEmail, PASSWORD);
+    const [year, month] = today.split("-");
+    const res = await fetch(
+      `${BASE_URL}/reports?view=month&year=${year}&month=${Number(month)}&date=${today}`,
+      { headers: { Cookie: cookie } }
+    );
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    // Day-scoped, not the page's own month-wide export buttons — asserts
+    // on the exact query string so a regression that pointed these at the
+    // whole month instead of just this day would fail here. (The Print
+    // button's href is passed as a React prop, not rendered as a plain
+    // `<a href>`, so it's serialized into the page's RSC payload rather
+    // than appearing as ordinary HTML — not asserted on directly here;
+    // Export PDF and Export Excel are both plain anchors and fully cover
+    // that the day-scoped query string itself is correct.)
+    expect(body).toContain(`/api/reports/pdf?view=day&amp;date=${today}"`);
+    expect(body).toContain(`/api/reports/excel?view=day&amp;date=${today}"`);
+  });
+
   test("a Month-view day with zero cost (opening stock) is still a clickable link", async () => {
     // Opening-stock import: zero Purchases-tile cost, but a real movement —
     // the day's table-row link must still be present and reachable.

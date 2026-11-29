@@ -247,6 +247,16 @@ export default async function ReportsPage({
   // does.
   const printHref = `${pdfHref}&inline=1`;
 
+  // The Month-view day modal's own export links, scoped to just the
+  // clicked day (`view=day&date=<dateParam>`) rather than the whole month
+  // the page/modal is otherwise showing — these only ever get rendered
+  // inside the `monthDayActivity &&` block below, which is itself only
+  // truthy when `dateParam` already passed the same validation
+  // `shouldFetchDayActivity` applied above.
+  const dayPdfHref = `/api/reports/pdf?view=day&date=${dateParam}`;
+  const dayExcelHref = `/api/reports/excel?view=day&date=${dateParam}`;
+  const dayPrintHref = `${dayPdfHref}&inline=1`;
+
   return (
     <div>
       <h1 className="text-2xl font-semibold text-brand-ink">Reports</h1>
@@ -417,6 +427,15 @@ export default async function ReportsPage({
               >
                 <X className="size-4" aria-hidden="true" />
               </Link>
+            </div>
+            <div className="flex flex-wrap gap-2 border-b border-border bg-card px-4 py-3">
+              <PrintExportButton href={dayPrintHref} />
+              <Button asChild variant="outline" size="sm">
+                <a href={dayPdfHref}>Export PDF</a>
+              </Button>
+              <Button asChild variant="outline" size="sm">
+                <a href={dayExcelHref}>Export Excel</a>
+              </Button>
             </div>
             <div className="max-h-[60vh] overflow-y-auto p-4">
               <ItemActivityList items={monthDayActivity} />
