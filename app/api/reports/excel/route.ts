@@ -27,6 +27,34 @@ function pad2(n: number): string {
   return String(n).padStart(2, "0");
 }
 
+// Every number this workbook writes that represents a peso amount
+// (Purchases, Stock-out value, and each movement's Cost) renders with a
+// thousands separator and two decimals, e.g. "1,234.50" — exceljs's
+// `numFmt` only changes how a cell *displays*, not its underlying numeric
+// `.value`, so this never affects sorting/formulas elsewhere in the sheet.
+const CURRENCY_FORMAT = "#,##0.00";
+
+/** Sets `CURRENCY_FORMAT` on `row`'s 1-based `cols` — a no-op for any
+ * column holding `null` (the cell still renders blank), so callers don't
+ * need to branch on which side of an IN/OUT pair actually has a value. */
+function setCurrencyFormat(row: ExcelJS.Row, ...cols: number[]) {
+  for (const col of cols) {
+    row.getCell(col).numFmt = CURRENCY_FORMAT;
+  }
+}
+
+/** Standard font for every cell in the exported workbook. Applied last,
+ * after a sheet's content/merges/currency formatting are all in place —
+ * merged into each cell's existing font (via the spread) rather than
+ * replacing it outright, so bold header/period-label cells stay bold. */
+function applyStandardFont(sheet: ExcelJS.Worksheet) {
+  sheet.eachRow((row) => {
+    row.eachCell({ includeEmpty: false }, (cell) => {
+      cell.font = { ...cell.font, name: "Arial", size: 10 };
+    });
+  });
+}
+
 // Every sheet below is built from plain (non-keyed) array rows rather
 // than exceljs's `columns = [{header, key, ...}]` convenience, which
 // writes a header row into row 1 the moment it's assigned — every sheet
@@ -125,7 +153,12 @@ function writeItemActivityRows(
         isIn ? movement.cost : null,
         isIn ? null : movement.cost,
       ];
-      sheet.addRow(date ? [date, ...row] : row);
+      const fullRow = date ? [date, ...row] : row;
+      const addedRow = sheet.addRow(fullRow);
+      // Cost IN/OUT are always the last two entries, with or without the
+      // leading date column — simpler than re-deriving their index via
+      // `itemActivityColumns` here.
+      setCurrencyFormat(addedRow, fullRow.length - 1, fullRow.length);
     }
   }
 }
@@ -145,6 +178,7 @@ function writeItemActivityTotals(
   const row = sheet.addRow([]);
   row.getCell(costIn).value = purchases;
   row.getCell(costOut).value = stockOutValue;
+  setCurrencyFormat(row, costIn, costOut);
 }
 
 /** Writes a bold `["<label>", value]` period-marker row (row 1) + a blank
@@ -182,8 +216,8 @@ export async function GET(request: Request): Promise<Response> {
 
     const sheet = workbook.addWorksheet("Day Activity");
     writePeriodHeader(sheet, "Day", date);
-    sheet.addRow(["Purchases", report.purchases]);
-    sheet.addRow(["Stock-out value", report.stockOutValue]);
+    setCurrencyFormat(sheet.addRow(["Purchases", report.purchases]), 2);
+    setCurrencyFormat(sheet.addRow(["Stock-out value", report.stockOutValue]), 2);
     sheet.addRow([]);
     writeItemActivityHeader(sheet, 6, false);
     writeItemActivityRows(sheet, itemActivity, "No activity this day");
@@ -191,6 +225,7 @@ export async function GET(request: Request): Promise<Response> {
       writeItemActivityTotals(sheet, false, report.purchases, report.stockOutValue);
     }
     sheet.columns = ITEM_DETAIL_WIDTHS.map((width) => ({ width }));
+    applyStandardFont(sheet);
 
     filename = `reports-day-${date}.xlsx`;
   } else if (view === "month") {
@@ -207,9 +242,11 @@ export async function GET(request: Request): Promise<Response> {
     summarySheet.addRow(["Day", "Purchases", "Stock-out value"]);
     summarySheet.getRow(3).font = { bold: true };
     for (const day of report.days) {
-      summarySheet.addRow([Number(day.date.slice(8, 10)), day.purchases, day.stockOutValue]);
+      const row = summarySheet.addRow([Number(day.date.slice(8, 10)), day.purchases, day.stockOutValue]);
+      setCurrencyFormat(row, 2, 3);
     }
     summarySheet.columns = [10, 14, 18].map((width) => ({ width }));
+    applyStandardFont(summarySheet);
 
     const itemDetailSheet = workbook.addWorksheet("Item Detail");
     writePeriodHeader(itemDetailSheet, "Month", monthLabel);
@@ -223,6 +260,7 @@ export async function GET(request: Request): Promise<Response> {
       writeItemActivityTotals(itemDetailSheet, true, report.purchases, report.stockOutValue);
     }
     itemDetailSheet.columns = [12, ...ITEM_DETAIL_WIDTHS].map((width) => ({ width }));
+    applyStandardFont(itemDetailSheet);
 
     filename = `reports-month-${monthLabel}.xlsx`;
   } else {
@@ -233,9 +271,11 @@ export async function GET(request: Request): Promise<Response> {
     sheet.addRow(["Month", "Purchases", "Stock-out value"]);
     sheet.getRow(3).font = { bold: true };
     for (const monthRow of report.months) {
-      sheet.addRow([MONTH_NAMES[monthRow.month - 1], monthRow.purchases, monthRow.stockOutValue]);
+      const row = sheet.addRow([MONTH_NAMES[monthRow.month - 1], monthRow.purchases, monthRow.stockOutValue]);
+      setCurrencyFormat(row, 2, 3);
     }
     sheet.columns = [14, 14, 18].map((width) => ({ width }));
+    applyStandardFont(sheet);
 
     filename = `reports-year-${year}.xlsx`;
   }

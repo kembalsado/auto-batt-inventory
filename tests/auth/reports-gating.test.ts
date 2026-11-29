@@ -371,6 +371,32 @@ describe("GET /reports — assistant cost gating (Finding 2 regression)", () => 
       expect(allCellValues).toContain(SEEDED_UNIT_COST);
     });
 
+    test("an owner's Day export formats currency cells with a comma and uses Arial 10 throughout", async () => {
+      const cookie = await signInCookieHeader(ownerEmail, PASSWORD);
+      const res = await fetch(`${BASE_URL}/api/reports/excel?view=day&date=${today}`, {
+        headers: { Cookie: cookie },
+      });
+      expect(res.status).toBe(200);
+      const buffer = await res.arrayBuffer();
+
+      const workbook = new ExcelJS.Workbook();
+      await workbook.xlsx.load(buffer);
+      const sheet = workbook.getWorksheet("Day Activity")!;
+
+      // Row 3 is the "Purchases" stat row (row 1: period header, row 2:
+      // blank) — its value cell is a currency amount and must render with
+      // a thousands separator, not a bare number.
+      const purchasesCell = sheet.getRow(3).getCell(2);
+      expect(purchasesCell.numFmt).toBe("#,##0.00");
+      expect(purchasesCell.font).toMatchObject({ name: "Arial", size: 10 });
+
+      // The period-header label (row 1) is bold — confirming the standard
+      // font is merged onto every cell rather than overwriting whatever
+      // styling (like bold) a cell already had.
+      const periodLabelCell = sheet.getRow(1).getCell(1);
+      expect(periodLabelCell.font).toMatchObject({ name: "Arial", size: 10, bold: true });
+    });
+
     test("an owner gets an Excel file for Month view", async () => {
       const cookie = await signInCookieHeader(ownerEmail, PASSWORD);
       const [year, month] = today.split("-");
