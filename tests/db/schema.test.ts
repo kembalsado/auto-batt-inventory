@@ -565,3 +565,71 @@ test("RLS/grants: a real signed-in session (not the service-role client) can ins
     await admin.auth.admin.deleteUser(user!.user!.id);
   }
 });
+
+// supabase/migrations/0028_items_sku_column_lockdown.sql closes the
+// column-level gap left behind by 0027: items_insert_authenticated/
+// items_update_authenticated (0005_items_rls.sql) are ROW-level RLS
+// policies with `using (true)`/`with check (true)`, and
+// 0013_authenticated_base_grants.sql grants blanket table-level INSERT/
+// UPDATE on `items` to `authenticated` — neither says anything about
+// which COLUMNS a caller may write, so a real signed-in session could
+// still set/change `sku` directly via PostgREST, bypassing the sequence
+// entirely. This proves a real (non-admin) session can still create an
+// item normally (no `sku` given, gets the generated value), but an
+// explicit `sku` on either an INSERT or an UPDATE is now rejected at the
+// column-privilege layer rather than silently succeeding.
+test("column lockdown: a real signed-in session can create an item without sku, but an explicit sku on insert or update is rejected", async () => {
+  const admin = createAdminClient();
+  const runId = randomUUID().slice(0, 8);
+  const email = `test-sku-lockdown-${runId}@example.com`;
+  const password = "test-password-123";
+  const { data: user } = await admin.auth.admin.createUser({
+    email, password, email_confirm: true,
+  });
+
+  try {
+    const anon = createAnonClient();
+    await anon.auth.signInWithPassword({ email, password });
+
+    // Normal path: no sku supplied, gets the generated value.
+    const { data: created, error: createError } = await anon
+      .from("items")
+      .insert({ name: `sku-lockdown-ok-${runId}` })
+      .select("id, sku")
+      .single();
+    expect(createError).toBeNull();
+    expect(created!.sku).toMatch(/^AB\d{5,}$/);
+
+    // Explicit sku on insert: rejected, not silently accepted.
+    const { data: insertAttempt, error: insertWithSkuError } = await anon
+      .from("items")
+      .insert({ name: `sku-lockdown-insert-attempt-${runId}`, sku: "AB99999" })
+      .select("id, sku")
+      .single();
+    expect(insertWithSkuError).not.toBeNull();
+    expect(insertAttempt).toBeNull();
+
+    // Explicit sku on update of the normally-created row: also rejected.
+    const { data: updateAttempt, error: updateWithSkuError } = await anon
+      .from("items")
+      .update({ sku: "AB88888" })
+      .eq("id", created!.id)
+      .select("id, sku")
+      .single();
+    expect(updateWithSkuError).not.toBeNull();
+    expect(updateAttempt).toBeNull();
+
+    // The row's sku is unchanged by the rejected update attempt.
+    const { data: unchanged } = await admin
+      .from("items")
+      .select("sku")
+      .eq("id", created!.id)
+      .single();
+    expect(unchanged!.sku).toBe(created!.sku);
+
+    await admin.from("items").delete().eq("id", created!.id);
+  } finally {
+    await admin.from("profiles").delete().eq("id", user!.user!.id);
+    await admin.auth.admin.deleteUser(user!.user!.id);
+  }
+});

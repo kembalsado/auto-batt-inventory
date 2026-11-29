@@ -47,11 +47,10 @@ export interface CreateItemInput {
  * most plausible cause of a fitments-write failure). The `try`/`catch`
  * below is therefore a deliberate mitigation, not real atomicity: if the
  * fitments write throws, the item row that was already committed is
- * deleted again so the failed create leaves nothing behind — no ghost
- * item holding its SKU hostage (the user's retry would otherwise fail
- * with a confusing "duplicate SKU"), and no item visible in the catalogue
- * with neither its tags nor an `item.created` audit entry, since
- * `recordAudit` runs only after this point. The cleanup delete is
+ * deleted again so the failed create leaves nothing behind — no
+ * tag-less, audit-less item visible in the catalogue with neither its
+ * fitments nor an `item.created` audit entry, since `recordAudit` runs
+ * only after this point. The cleanup delete is
  * best-effort: if IT fails too, its error is swallowed and the original
  * fitments error is still what propagates, because that's the one that
  * explains what actually went wrong.
@@ -113,9 +112,12 @@ export async function createItem(
  * Updates an existing item in place and records an audit_log entry for it.
  * `input` is the same full field set `createItem` accepts — the edit form
  * always submits everything the add form does, so there's no separate
- * "partial update" shape. As with `createItem`, a duplicate `sku` is
- * rejected by the database's unique constraint and surfaced here as a
- * thrown error (callers check it with `isUniqueViolation`).
+ * "partial update" shape. `updateItem` never writes `sku` at all: it's
+ * generated once at creation (supabase/migrations/0027_item_sku_sequence.sql)
+ * and immutable afterward — `CreateItemInput` has no `sku` field for a
+ * caller to even supply one, and the database's column-level grants
+ * (0028_items_sku_column_lockdown.sql) reject an attempt to set it
+ * directly regardless.
  */
 export async function updateItem(
   supabase: SupabaseClient,
