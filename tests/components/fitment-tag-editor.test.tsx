@@ -191,6 +191,81 @@ test("Model suggestions are filtered to the selected Make", () => {
   expect(values).not.toContain("Civic");
 });
 
+test("Add is blocked, with a visible message, when Make + Model matches an existing chip case/whitespace-insensitively, even with a different Variant and Year", () => {
+  const { container } = render(
+    <FitmentTagEditor makes={makes} models={[]} variantSuggestions={[]}
+      initialFitments={[{ key: "k1", id: "f1", makeId: "m1", model: "Vios", variant: "E", yearFrom: 2015, yearTo: 2018 }]} />
+  );
+  fireEvent.change(screen.getByLabelText("Make"), { target: { value: "m1" } });
+  fireEvent.change(screen.getByLabelText(/model/i), { target: { value: " VIOS " } });
+  fireEvent.change(screen.getByLabelText(/variant/i), { target: { value: "G" } });
+  fireEvent.change(screen.getByLabelText(/year from/i), { target: { value: "2020" } });
+
+  expect(screen.getByRole("button", { name: /add/i })).toBeDisabled();
+  expect(screen.getByText(/already added/i)).toBeInTheDocument();
+
+  const hidden = container.querySelector('input[name="fitments"]') as HTMLInputElement;
+  expect(JSON.parse(hidden.value)).toHaveLength(1);
+});
+
+test("Enter in the Model input does not add a duplicate chip either, since it calls handleAdd directly", () => {
+  const { container } = render(
+    <FitmentTagEditor makes={makes} models={[]} variantSuggestions={[]}
+      initialFitments={[{ key: "k1", id: "f1", makeId: "m1", model: "Vios", variant: null, yearFrom: null, yearTo: null }]} />
+  );
+  fireEvent.change(screen.getByLabelText("Make"), { target: { value: "m1" } });
+  const model = screen.getByLabelText(/model/i);
+  fireEvent.change(model, { target: { value: "Vios" } });
+  fireEvent.keyDown(model, { key: "Enter" });
+
+  const hidden = container.querySelector('input[name="fitments"]') as HTMLInputElement;
+  expect(JSON.parse(hidden.value)).toHaveLength(1);
+});
+
+test("a different Model under the same Make is not blocked", () => {
+  const { container } = render(
+    <FitmentTagEditor makes={makes} models={[]} variantSuggestions={[]}
+      initialFitments={[{ key: "k1", id: "f1", makeId: "m1", model: "Vios", variant: null, yearFrom: null, yearTo: null }]} />
+  );
+  fireEvent.change(screen.getByLabelText("Make"), { target: { value: "m1" } });
+  fireEvent.change(screen.getByLabelText(/model/i), { target: { value: "Innova" } });
+  expect(screen.getByRole("button", { name: /add/i })).toBeEnabled();
+  fireEvent.click(screen.getByRole("button", { name: /add/i }));
+  const hidden = container.querySelector('input[name="fitments"]') as HTMLInputElement;
+  expect(JSON.parse(hidden.value)).toHaveLength(2);
+});
+
+test("the same Model text under no Make matches an existing no-Make chip, and is not blocked when Make differs", () => {
+  render(
+    <FitmentTagEditor makes={makes} models={[]} variantSuggestions={[]}
+      initialFitments={[{ key: "k1", id: "f1", makeId: null, model: "Vios", variant: null, yearFrom: null, yearTo: null }]} />
+  );
+  // No Make selected + same Model text as the existing no-Make chip: blocked.
+  fireEvent.change(screen.getByLabelText(/model/i), { target: { value: "Vios" } });
+  expect(screen.getByRole("button", { name: /add/i })).toBeDisabled();
+
+  // Picking a Make exempts it, since Make no longer matches (null !== "m1").
+  fireEvent.change(screen.getByLabelText("Make"), { target: { value: "m1" } });
+  expect(screen.getByRole("button", { name: /add/i })).toBeEnabled();
+});
+
+test("removing the conflicting chip re-enables adding the same Make + Model", () => {
+  const { container } = render(
+    <FitmentTagEditor makes={makes} models={[]} variantSuggestions={[]}
+      initialFitments={[{ key: "k1", id: "f1", makeId: "m1", model: "Vios", variant: null, yearFrom: null, yearTo: null }]} />
+  );
+  fireEvent.change(screen.getByLabelText("Make"), { target: { value: "m1" } });
+  fireEvent.change(screen.getByLabelText(/model/i), { target: { value: "Vios" } });
+  expect(screen.getByRole("button", { name: /add/i })).toBeDisabled();
+
+  fireEvent.click(screen.getByRole("button", { name: /remove/i }));
+  expect(screen.getByRole("button", { name: /add/i })).toBeEnabled();
+
+  fireEvent.click(screen.getByRole("button", { name: /add/i }));
+  const hidden = container.querySelector('input[name="fitments"]') as HTMLInputElement;
+  expect(JSON.parse(hidden.value)).toEqual([{ id: undefined, makeId: "m1", model: "Vios", variant: null, yearFrom: null, yearTo: null }]);
+});
+
 test("Model suggestions show every model, deduped, when no Make is selected", () => {
   const testMakes = [
     { id: "toyota-id", name: "Toyota" },

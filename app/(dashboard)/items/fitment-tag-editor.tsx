@@ -45,6 +45,10 @@ function toNullableNumber(raw: string): number | null {
   return raw === "" ? null : Number(raw);
 }
 
+function normalizeModel(value: string | null): string {
+  return (value ?? "").trim().toLowerCase();
+}
+
 /**
  * Year bounds, matching the single Year field these two replaced: no
  * vehicle predates 1900, and next model year is legitimately on sale.
@@ -79,8 +83,19 @@ export function FitmentTagEditor({
   // silently reject one.
   const canAdd = Boolean(makeId || model.trim() || variant.trim() || yearFrom || yearTo);
 
+  // Same Make + Model already tagged on this item blocks a second tag,
+  // regardless of Variant/Year — a part fitting two generations needs a
+  // wider year range or a separate item, not two tags on one item.
+  const isDuplicate = chips.some(
+    (chip) => chip.makeId === (makeId || null) && normalizeModel(chip.model) === normalizeModel(model)
+  );
+
   function handleAdd() {
     if (!canAdd) {
+      return;
+    }
+
+    if (isDuplicate) {
       return;
     }
 
@@ -279,10 +294,14 @@ export function FitmentTagEditor({
           />
         </div>
 
-        <Button type="button" variant="outline" onClick={handleAdd} disabled={!canAdd}>
+        <Button type="button" variant="outline" onClick={handleAdd} disabled={!canAdd || isDuplicate}>
           Add
         </Button>
       </div>
+
+      {canAdd && isDuplicate && (
+        <p className="text-sm text-destructive">This vehicle is already added.</p>
+      )}
     </div>
   );
 }
