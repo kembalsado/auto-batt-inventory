@@ -45,6 +45,10 @@ function toNullableNumber(raw: string): number | null {
   return raw === "" ? null : Number(raw);
 }
 
+function normalizeModel(value: string | null): string {
+  return (value ?? "").trim().toLowerCase();
+}
+
 /**
  * Year bounds, matching the single Year field these two replaced: no
  * vehicle predates 1900, and next model year is legitimately on sale.
@@ -79,8 +83,26 @@ export function FitmentTagEditor({
   // silently reject one.
   const canAdd = Boolean(makeId || model.trim() || variant.trim() || yearFrom || yearTo);
 
+  // Same Make + Model already tagged on this item blocks a second tag,
+  // regardless of Variant/Year — a part fitting two generations needs a
+  // wider year range or a separate item, not two tags on one item. Make and
+  // Model are both blank for a variant-only or year-only tag (the existing
+  // "Enter adds the chip from the Variant..." test below) — that pending
+  // row carries no vehicle identity to match against, so it's exempt
+  // entirely rather than colliding with every other blank-Make-blank-Model
+  // chip regardless of their own Variant/Year.
+  const pendingMakeId = makeId || null;
+  const pendingModel = normalizeModel(model);
+  const isDuplicate =
+    (pendingMakeId !== null || pendingModel !== "") &&
+    chips.some((chip) => chip.makeId === pendingMakeId && normalizeModel(chip.model) === pendingModel);
+
   function handleAdd() {
     if (!canAdd) {
+      return;
+    }
+
+    if (isDuplicate) {
       return;
     }
 
@@ -279,10 +301,14 @@ export function FitmentTagEditor({
           />
         </div>
 
-        <Button type="button" variant="outline" onClick={handleAdd} disabled={!canAdd}>
+        <Button type="button" variant="outline" onClick={handleAdd} disabled={!canAdd || isDuplicate}>
           Add
         </Button>
       </div>
+
+      {canAdd && isDuplicate && (
+        <p role="alert" className="text-sm text-destructive">This vehicle is already added.</p>
+      )}
     </div>
   );
 }
