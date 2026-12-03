@@ -85,10 +85,17 @@ export function FitmentTagEditor({
 
   // Same Make + Model already tagged on this item blocks a second tag,
   // regardless of Variant/Year — a part fitting two generations needs a
-  // wider year range or a separate item, not two tags on one item.
-  const isDuplicate = chips.some(
-    (chip) => chip.makeId === (makeId || null) && normalizeModel(chip.model) === normalizeModel(model)
-  );
+  // wider year range or a separate item, not two tags on one item. Make and
+  // Model are both blank for a variant-only or year-only tag (the existing
+  // "Enter adds the chip from the Variant..." test below) — that pending
+  // row carries no vehicle identity to match against, so it's exempt
+  // entirely rather than colliding with every other blank-Make-blank-Model
+  // chip regardless of their own Variant/Year.
+  const pendingMakeId = makeId || null;
+  const pendingModel = normalizeModel(model);
+  const isDuplicate =
+    (pendingMakeId !== null || pendingModel !== "") &&
+    chips.some((chip) => chip.makeId === pendingMakeId && normalizeModel(chip.model) === pendingModel);
 
   function handleAdd() {
     if (!canAdd) {
@@ -300,7 +307,7 @@ export function FitmentTagEditor({
       </div>
 
       {canAdd && isDuplicate && (
-        <p className="text-sm text-destructive">This vehicle is already added.</p>
+        <p role="alert" className="text-sm text-destructive">This vehicle is already added.</p>
       )}
     </div>
   );

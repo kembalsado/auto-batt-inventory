@@ -266,6 +266,30 @@ test("removing the conflicting chip re-enables adding the same Make + Model", ()
   expect(JSON.parse(hidden.value)).toEqual([{ id: undefined, makeId: "m1", model: "Vios", variant: null, yearFrom: null, yearTo: null }]);
 });
 
+test("a second variant-only fitment (blank Make and Model) is not blocked as a duplicate of the first", () => {
+  const { container } = render(
+    <FitmentTagEditor makes={makes} models={[]} variantSuggestions={[]}
+      initialFitments={[{ key: "k1", id: "f1", makeId: null, model: null, variant: "Diesel", yearFrom: null, yearTo: null }]} />
+  );
+  fireEvent.change(screen.getByLabelText(/variant/i), { target: { value: "Gasoline" } });
+  expect(screen.getByRole("button", { name: /add/i })).toBeEnabled();
+  expect(screen.queryByText(/already added/i)).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: /add/i }));
+  const hidden = container.querySelector('input[name="fitments"]') as HTMLInputElement;
+  expect(JSON.parse(hidden.value)).toHaveLength(2);
+});
+
+test("the duplicate message has role=alert, like every other inline error in this app", () => {
+  render(
+    <FitmentTagEditor makes={makes} models={[]} variantSuggestions={[]}
+      initialFitments={[{ key: "k1", id: "f1", makeId: "m1", model: "Vios", variant: null, yearFrom: null, yearTo: null }]} />
+  );
+  fireEvent.change(screen.getByLabelText("Make"), { target: { value: "m1" } });
+  fireEvent.change(screen.getByLabelText(/model/i), { target: { value: "Vios" } });
+  expect(screen.getByRole("alert")).toHaveTextContent(/already added/i);
+});
+
 test("Model suggestions show every model, deduped, when no Make is selected", () => {
   const testMakes = [
     { id: "toyota-id", name: "Toyota" },
