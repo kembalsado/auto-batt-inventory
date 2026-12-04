@@ -117,7 +117,21 @@ export function FitmentTagEditor({
       return;
     }
 
-    const yearToIsPresent = /^p$/i.test(yearTo.trim());
+    const trimmedYearTo = yearTo.trim();
+    const yearToIsPresent = /^p$/i.test(trimmedYearTo);
+
+    // type="text" accepts any keystroke, unlike the number input it
+    // replaced — a Year-to that is neither blank, nor "P", nor a year
+    // inside the bounds the server re-applies is refused outright, same
+    // silent-no-op convention as the inverted-range guard above. Left
+    // through, Number("present") is NaN, which JSON.stringify turns into
+    // null, silently saving a fitment that renders "2015–null" forever.
+    if (trimmedYearTo !== "" && !yearToIsPresent) {
+      const n = Number(trimmedYearTo);
+      if (!Number.isInteger(n) || n < MIN_YEAR || n > MAX_YEAR) {
+        return;
+      }
+    }
 
     // "Present" needs a known start — refused the same way an inverted
     // range is: silent no-op, values left in place to correct.
@@ -306,7 +320,7 @@ export function FitmentTagEditor({
             value={yearTo}
             onChange={(e) => setYearTo(e.target.value)}
             onKeyDown={handleAddKeyDown}
-            placeholder="Optional"
+            placeholder="Year or P"
             className="w-24"
           />
         </div>

@@ -326,6 +326,30 @@ test("the Year-to input is a plain text field, not a number field, so it can acc
   expect(screen.getByLabelText(/year to/i)).toHaveAttribute("type", "text");
 });
 
+test("Add refuses a non-numeric or out-of-range Year-to instead of silently corrupting the fitment", () => {
+  // type="text" accepts any keystroke, unlike the number input it
+  // replaced — "present" (the word the UI itself displays!) or a
+  // bounds-violating number must be refused, not turned into NaN/null.
+  const { container } = render(<FitmentTagEditor makes={makes} models={[]} variantSuggestions={[]} initialFitments={[]} />);
+  fireEvent.change(screen.getByLabelText(/model/i), { target: { value: "Vios" } });
+  fireEvent.change(screen.getByLabelText(/year from/i), { target: { value: "2015" } });
+
+  fireEvent.change(screen.getByLabelText(/year to/i), { target: { value: "present" } });
+  fireEvent.click(screen.getByRole("button", { name: /add/i }));
+  let hidden = container.querySelector('input[name="fitments"]') as HTMLInputElement;
+  expect(JSON.parse(hidden.value)).toEqual([]);
+
+  fireEvent.change(screen.getByLabelText(/year to/i), { target: { value: "20200" } });
+  fireEvent.click(screen.getByRole("button", { name: /add/i }));
+  hidden = container.querySelector('input[name="fitments"]') as HTMLInputElement;
+  expect(JSON.parse(hidden.value)).toEqual([]);
+});
+
+test("the Year-to placeholder hints that P is accepted for Present", () => {
+  render(<FitmentTagEditor makes={makes} models={[]} variantSuggestions={[]} initialFitments={[]} />);
+  expect(screen.getByLabelText(/year to/i)).toHaveAttribute("placeholder", "Year or P");
+});
+
 test("a Present year does not exempt a Make + Model duplicate", () => {
   const { container } = render(
     <FitmentTagEditor makes={makes} models={[]} variantSuggestions={[]}
