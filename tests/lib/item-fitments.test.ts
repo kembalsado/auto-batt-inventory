@@ -5,6 +5,7 @@ import { createItem } from "@/lib/items"; // CreateItemInput has no fitments fie
 import {
   formatFitment,
   summarizeFitments,
+  sortFitmentsAlphabetically,
   parseFitmentsJson,
   listFitmentsForItem,
   listFitmentsForItems,
@@ -53,6 +54,28 @@ test("summarizeFitments shows the first (oldest) tag plus a count, but puts ever
 test("summarizeFitments shows the bare tag with no count when there's exactly one", () => {
   const fitments = [{ id: "a", itemId: "i", makeId: null, makeName: "Toyota", model: "Wigo", variant: null, yearFrom: null, yearTo: null, yearToPresent: false, createdAt: "2026-01-01T00:00:00Z" }];
   expect(summarizeFitments(fitments).display).toBe("Toyota Wigo");
+});
+
+test("sortFitmentsAlphabetically orders fitments by their formatted display text, case-insensitively", () => {
+  const base = { id: "", itemId: "i", makeId: null, variant: null, yearFrom: null, yearTo: null, yearToPresent: false, createdAt: "" };
+  const fitments = [
+    { ...base, id: "1", makeName: "Mitsubishi", model: "xforce" },
+    { ...base, id: "2", makeName: "Hyundai", model: "Reina" },
+    { ...base, id: "3", makeName: "Mitsubishi", model: "Galant" },
+    { ...base, id: "4", makeName: "Hyundai", model: "Accent Gas type" },
+  ];
+  const sorted = sortFitmentsAlphabetically(fitments);
+  expect(sorted.map((f) => f.id)).toEqual(["4", "2", "3", "1"]);
+});
+
+test("sortFitmentsAlphabetically does not mutate the input array", () => {
+  const base = { id: "", itemId: "i", makeId: null, variant: null, yearFrom: null, yearTo: null, yearToPresent: false, createdAt: "" };
+  const fitments = [
+    { ...base, id: "1", makeName: "Mitsubishi", model: "XForce" },
+    { ...base, id: "2", makeName: "Hyundai", model: "Reina" },
+  ];
+  sortFitmentsAlphabetically(fitments);
+  expect(fitments.map((f) => f.id)).toEqual(["1", "2"]);
 });
 
 test("parseFitmentsJson returns [] for empty/invalid input and parses a valid array", () => {

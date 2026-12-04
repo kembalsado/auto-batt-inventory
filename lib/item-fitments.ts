@@ -350,6 +350,22 @@ export function summarizeFitments(fitments: ItemFitment[]): {
   return { display, searchText: formatted.join(" ") };
 }
 
+/**
+ * Orders fitments by their formatted display text (e.g. "Hyundai Reina"
+ * before "Mitsubishi Galant"), case-insensitively, for a full per-tag
+ * badge list where a reader scans for a specific vehicle — unlike
+ * `listFitmentsForItem`'s oldest-first order, which `summarizeFitments`
+ * still relies on to show the first-*added* tag in a "+N more" summary.
+ * Returns a new array; the input is left untouched.
+ */
+export function sortFitmentsAlphabetically<T extends Parameters<typeof formatFitment>[0]>(
+  fitments: T[]
+): T[] {
+  return [...fitments].sort((a, b) =>
+    formatFitment(a).localeCompare(formatFitment(b), undefined, { sensitivity: "base" })
+  );
+}
+
 function toNullableString(value: unknown): string | null {
   if (typeof value !== "string") {
     return null;

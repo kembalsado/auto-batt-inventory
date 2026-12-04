@@ -9,7 +9,7 @@ import {
   BatchAlreadySoldError,
 } from "@/lib/movements";
 import { getItemStockSummary } from "@/lib/stock";
-import { listFitmentsForItem, formatFitment } from "@/lib/item-fitments";
+import { listFitmentsForItem, formatFitment, sortFitmentsAlphabetically } from "@/lib/item-fitments";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { StockInForm } from "./stock-in-form";
@@ -145,7 +145,7 @@ export default async function ItemDetailPage({
             <p className="mt-1 text-sm text-muted-foreground">No vehicles tagged</p>
           ) : (
             <div className="mt-1 flex flex-wrap gap-2">
-              {fitments.map((fitment) => (
+              {sortFitmentsAlphabetically(fitments).map((fitment) => (
                 <Badge key={fitment.id} variant="secondary">
                   {formatFitment(fitment)}
                 </Badge>
