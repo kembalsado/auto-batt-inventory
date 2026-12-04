@@ -124,12 +124,12 @@ test("createItem writes fitments via replaceFitmentsForItem and they're readable
   createdMakeIds.push(make.id);
   const item = await createItem(supabase, ASSISTANT_ID, {
     name: "Vehicle item", categoryId, unit: "pcs",
-    fitments: [{ makeId: make.id, model: "Vios", variant: "1.3 E CVT", yearFrom: 2017, yearTo: 2017 }],
+    fitments: [{ makeId: make.id, model: "Vios", variant: "1.3 E CVT", yearFrom: 2017, yearTo: 2017, yearToPresent: false }],
   });
   createdItemIds.push(item.id);
   const fitments = await listFitmentsForItem(supabase, item.id);
   expect(fitments).toHaveLength(1);
-  expect(fitments[0]).toMatchObject({ makeId: make.id, model: "Vios", variant: "1.3 E CVT", yearFrom: 2017, yearTo: 2017 });
+  expect(fitments[0]).toMatchObject({ makeId: make.id, model: "Vios", variant: "1.3 E CVT", yearFrom: 2017, yearTo: 2017, yearToPresent: false });
 });
 
 test("createItem with no fitments leaves the item with zero tags", async () => {
@@ -153,7 +153,7 @@ test("createItem leaves no orphaned item behind when the fitments write fails", 
   await expect(
     createItem(supabase, ASSISTANT_ID, {
       name, categoryId, unit: "pcs",
-      fitments: [{ makeId: missingMakeId, model: "Vios", variant: null, yearFrom: null, yearTo: null }],
+      fitments: [{ makeId: missingMakeId, model: "Vios", variant: null, yearFrom: null, yearTo: null, yearToPresent: false }],
     })
   ).rejects.toThrow();
 

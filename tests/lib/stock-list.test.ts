@@ -319,7 +319,7 @@ test("buildStockListRows shows the first tag alone when an item has exactly one 
   createdMakeIds.push(make.id);
   const item = await createItem(admin, OWNER_ID, { name: "Vehicle item", categoryId, unit: "pcs" });
   createdItemIds.push(item.id);
-  await replaceFitmentsForItem(admin, item.id, [{ makeId: make.id, model: "Vios", variant: "1.3 E CVT", yearFrom: 2017, yearTo: 2017 }]);
+  await replaceFitmentsForItem(admin, item.id, [{ makeId: make.id, model: "Vios", variant: "1.3 E CVT", yearFrom: 2017, yearTo: 2017, yearToPresent: false }]);
   const rows = await buildStockListRows(admin, "owner", { includeInactive: true });
   const row = rows.find((r) => r.id === item.id);
   expect(row?.vehicle).toBe(`${make.name} Vios 1.3 E CVT 2017`);
@@ -330,8 +330,8 @@ test("buildStockListRows shows the first tag plus a count, but search text cover
   const item = await createItem(admin, OWNER_ID, { name: "Multi vehicle item", categoryId, unit: "pcs" });
   createdItemIds.push(item.id);
   await replaceFitmentsForItem(admin, item.id, [
-    { makeId: null, model: "Wigo", variant: null, yearFrom: null, yearTo: null },
-    { makeId: null, model: "Terra", variant: null, yearFrom: 2018, yearTo: 2021 },
+    { makeId: null, model: "Wigo", variant: null, yearFrom: null, yearTo: null, yearToPresent: false },
+    { makeId: null, model: "Terra", variant: null, yearFrom: 2018, yearTo: 2021, yearToPresent: false },
   ]);
   const rows = await buildStockListRows(admin, "owner", { includeInactive: true });
   const row = rows.find((r) => r.id === item.id);

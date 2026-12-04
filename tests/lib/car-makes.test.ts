@@ -183,7 +183,7 @@ test("deleteCarMake rejects deleting a car make that's still referenced by an it
     unit: "pcs",
   });
   await replaceFitmentsForItem(supabase, item.id, [
-    { makeId: make.id, model: null, variant: null, yearFrom: null, yearTo: null },
+    { makeId: make.id, model: null, variant: null, yearFrom: null, yearTo: null, yearToPresent: false },
   ]);
 
   try {

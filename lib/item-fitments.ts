@@ -14,6 +14,7 @@ export interface ItemFitment {
   variant: string | null;
   yearFrom: number | null;
   yearTo: number | null;
+  yearToPresent: boolean;
   createdAt: string;
 }
 
@@ -31,6 +32,7 @@ export interface FitmentInput {
   variant: string | null;
   yearFrom: number | null;
   yearTo: number | null;
+  yearToPresent: boolean;
 }
 
 type FitmentRow = {
@@ -41,12 +43,13 @@ type FitmentRow = {
   variant: string | null;
   year_from: number | null;
   year_to: number | null;
+  year_to_present: boolean;
   created_at: string;
   car_makes: { name: string } | { name: string }[] | null;
 };
 
 const FITMENT_SELECT =
-  "id, item_id, make_id, model, variant, year_from, year_to, created_at, car_makes(name)";
+  "id, item_id, make_id, model, variant, year_from, year_to, year_to_present, created_at, car_makes(name)";
 
 // PostgREST's hard per-request row cap (`max_rows`, supabase/config.toml).
 // The bulk `.in("item_id", [...])` query below pages by this size — looping
@@ -140,6 +143,7 @@ function toItemFitment(row: FitmentRow): ItemFitment {
     variant: row.variant,
     yearFrom: row.year_from,
     yearTo: row.year_to,
+    yearToPresent: row.year_to_present,
     createdAt: row.created_at,
   };
 }
@@ -276,6 +280,7 @@ export async function replaceFitmentsForItem(
         variant: f.variant,
         year_from: f.yearFrom,
         year_to: f.yearTo,
+        year_to_present: f.yearToPresent,
         created_at: new Date(now + i).toISOString(),
       }))
     );
@@ -307,9 +312,13 @@ export function formatFitment(fitment: {
   variant: string | null;
   yearFrom: number | null;
   yearTo: number | null;
+  yearToPresent: boolean;
 }): string {
-  const yearPart =
-    fitment.yearFrom == null
+  const yearPart = fitment.yearToPresent
+    ? fitment.yearFrom == null
+      ? "Present"
+      : `${fitment.yearFrom}–Present`
+    : fitment.yearFrom == null
       ? null
       : fitment.yearFrom === fitment.yearTo
         ? String(fitment.yearFrom)
@@ -421,9 +430,16 @@ export function parseFitmentsJson(raw: string): FitmentInput[] {
       const e = (entry ?? {}) as Record<string, unknown>;
       let yearFrom = toNullableYear(e.yearFrom);
       let yearTo = toNullableYear(e.yearTo);
+      let yearToPresent = e.yearToPresent === true;
+      if (yearToPresent) {
+        yearTo = null;
+      }
       if (yearFrom != null && yearTo != null && yearFrom > yearTo) {
         yearFrom = null;
         yearTo = null;
+      }
+      if (yearToPresent && yearFrom == null) {
+        yearToPresent = false;
       }
       return {
         id: typeof e.id === "string" ? e.id : undefined,
@@ -432,6 +448,7 @@ export function parseFitmentsJson(raw: string): FitmentInput[] {
         variant: toNullableString(e.variant),
         yearFrom,
         yearTo,
+        yearToPresent,
       };
     })
     .filter(

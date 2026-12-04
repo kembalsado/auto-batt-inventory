@@ -256,7 +256,7 @@ describe("DELETE /api/makes/[id]", () => {
     });
     createdItemIds.push(item.id);
     await replaceFitmentsForItem(admin, item.id, [
-      { makeId: make!.id, model: null, variant: null, yearFrom: null, yearTo: null },
+      { makeId: make!.id, model: null, variant: null, yearFrom: null, yearTo: null, yearToPresent: false },
     ]);
 
     const cookie = await signInCookieHeader(
