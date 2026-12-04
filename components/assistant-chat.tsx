@@ -14,9 +14,16 @@ import { MessageCircle, X } from "lucide-react";
 export function AssistantChat() {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
-  const { messages, sendMessage, status } = useChat({
+  const { messages, sendMessage, status, error, regenerate } = useChat({
     transport: new DefaultChatTransport({ api: "/api/assistant/chat" }),
   });
+  // `status` becomes "error" on a failed request and only leaves it via
+  // `regenerate()`/a new message — never on its own (confirmed against
+  // the installed ai package's source). Gating the controls on
+  // `status !== "ready"` left `"error"` indistinguishable from
+  // "submitted"/"streaming" and permanently disabled them with no way
+  // to recover short of a page reload.
+  const isBusy = status === "submitted" || status === "streaming";
 
   return (
     <>
@@ -59,6 +66,18 @@ export function AssistantChat() {
                 )}
               </div>
             ))}
+            {error && (
+              <div className="mb-3 flex items-center justify-between gap-2 rounded border border-destructive/30 bg-destructive/10 p-2 text-sm text-destructive">
+                <span>Something went wrong. Please try again.</span>
+                <button
+                  type="button"
+                  onClick={() => regenerate()}
+                  className="shrink-0 font-medium underline"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
           </div>
 
           <form
@@ -74,13 +93,13 @@ export function AssistantChat() {
             <input
               value={input}
               onChange={(event) => setInput(event.target.value)}
-              disabled={status !== "ready"}
+              disabled={isBusy}
               placeholder="Ask about stock, reports, or a car..."
               className="flex-1 rounded border px-2 py-1 text-sm"
             />
             <button
               type="submit"
-              disabled={status !== "ready"}
+              disabled={isBusy}
               className="rounded bg-primary px-3 py-1 text-sm text-primary-foreground"
             >
               Send

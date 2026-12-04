@@ -5,6 +5,13 @@ import { createServerClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getRole } from "@/lib/permissions";
 import { getSettings } from "@/lib/settings";
+import { manilaToday } from "@/lib/date";
+import { buildSystemPrompt } from "@/lib/assistant-system-prompt";
+import {
+  itemStockInputSchema,
+  findCompatibleInputSchema,
+  reportTotalsInputSchema,
+} from "@/lib/assistant-tool-schemas";
 import {
   getLowStockItems,
   getItemStock,
@@ -20,17 +27,22 @@ import {
 // https://console.groq.com/docs/models if this one stops working too.
 const MODEL_ID = "openai/gpt-oss-20b";
 
-const SYSTEM_PROMPT = `You are the inventory assistant for an auto battery shop. You answer questions about stock levels, car-part compatibility, and sales/purchase reports by calling the tools provided — never from your own knowledge of car compatibility or inventory figures. If a tool hasn't given you a fact, don't state it.
-
-For findCompatibleInStock:
-- "in_stock": tell the user which items are in stock. If outOfStock also has items, mention them too (useful for knowing what to reorder).
-- "out_of_stock_only": say nothing currently in stock fits, but list the outOfStock items so the user knows what to reorder.
-- "no_fitment_data": say there's no fitment data entered for that car yet — this is a data gap, not a confirmed non-fit. Don't imply nothing fits.
-- "ambiguous": the model name matches more than one make. Ask the user a single short clarifying question naming the candidate makes — never guess which one they meant.
-
-For getReportTotals: if the result has permitted: false, tell the user they don't have permission to see cost figures. Never state a number, and never treat the missing totals as zero.
-
-You are read-only — you never create, edit, or delete anything in the inventory.`;
+/**
+ * Wraps a tool's query so a thrown Supabase/PostgREST error (table names,
+ * RLS messages, column hints) never reaches the model or the client as
+ * raw text — per the AI SDK's own warning (node_modules/ai/docs/
+ * 04-ai-sdk-ui/03-chatbot-tool-usage.mdx, "Errors"): an uncaught tool
+ * error's text is sent to both. Logs the real error server-side, throws
+ * a safe one in its place.
+ */
+async function safely<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (error) {
+    console.error(error);
+    throw new Error("Couldn't read inventory data right now.");
+  }
+}
 
 export async function POST(req: Request) {
   const { messages }: { messages: UIMessage[] } = await req.json();
@@ -52,50 +64,33 @@ export async function POST(req: Request) {
 
   const agent = new ToolLoopAgent({
     model: groq(MODEL_ID),
-    instructions: SYSTEM_PROMPT,
+    instructions: buildSystemPrompt(manilaToday()),
     tools: {
       getLowStockItems: tool({
         description:
           "List every active item currently at or below its low-stock threshold.",
         inputSchema: z.object({}),
-        execute: async () => getLowStockItems(supabase),
+        execute: async () => safely(() => getLowStockItems(supabase)),
       }),
       getItemStock: tool({
         description:
           "Look up an item's current stock by name, SKU, or vehicle fitment text.",
-        inputSchema: z.object({
-          query: z.string().describe("Name, SKU, or vehicle text to search for"),
-        }),
-        execute: async ({ query }) => getItemStock(supabase, query),
+        inputSchema: itemStockInputSchema,
+        execute: async ({ query }) => safely(() => getItemStock(supabase, query)),
       }),
       findCompatibleInStock: tool({
         description:
           "Find items whose vehicle fitment matches a customer's car. Call with whatever the customer gave you — model is required, make and year are optional.",
-        inputSchema: z.object({
-          model: z.string().describe("The car model, e.g. 'Vios'"),
-          make: z
-            .string()
-            .optional()
-            .describe("The car make, e.g. 'Toyota', if known"),
-          year: z.number().optional().describe("The car's model year, if known"),
-        }),
+        inputSchema: findCompatibleInputSchema,
         execute: async ({ model, make, year }) =>
-          findCompatibleInStock(supabase, { model, make, year }),
+          safely(() => findCompatibleInStock(supabase, { model, make, year })),
       }),
       getReportTotals: tool({
         description:
           "Get purchase and stock-out-value totals for a day, month, or year. Returns permitted:false if the caller can't see cost figures.",
-        inputSchema: z.discriminatedUnion("period", [
-          z.object({ period: z.literal("day"), date: z.string().describe("YYYY-MM-DD") }),
-          z.object({
-            period: z.literal("month"),
-            year: z.number(),
-            month: z.number().describe("1-12"),
-          }),
-          z.object({ period: z.literal("year"), year: z.number() }),
-        ]),
+        inputSchema: reportTotalsInputSchema,
         execute: async (params) =>
-          getReportTotals(supabase, adminSupabase, role, settings, params),
+          safely(() => getReportTotals(supabase, adminSupabase, role, settings, params)),
       }),
     },
   });

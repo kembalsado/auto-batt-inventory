@@ -495,6 +495,16 @@ describe("getReportTotals", () => {
   const today = new Date().toISOString().slice(0, 10);
   const [todayYear, todayMonth] = today.split("-").map(Number);
 
+  // A known-cost purchase seeded on `today` — lets the real-value test
+  // below pin both period routing (day/month/year all include it) and
+  // field mapping (purchases carries this, stockOutValue doesn't), not
+  // just "some totals object came back" (review finding #6).
+  const KNOWN_QTY = 7;
+  const KNOWN_UNIT_COST = 111;
+  const KNOWN_PURCHASE_TOTAL = KNOWN_QTY * KNOWN_UNIT_COST;
+  let itemId: string;
+  let categoryId: string;
+
   beforeAll(async () => {
     const runId = randomUUID().slice(0, 8);
     const ownerEmail = `test-report-totals-owner-${runId}@example.com`;
@@ -529,9 +539,29 @@ describe("getReportTotals", () => {
       password: PASSWORD,
     });
     if (assistantSignInError) throw assistantSignInError;
+
+    const category = await createCategory(admin, OWNER_ID, `ReportTotals-${runId}`);
+    categoryId = category.id;
+    const item = await createItem(admin, OWNER_ID, {
+      name: `Report Totals Item ${runId}`,
+      categoryId: category.id,
+      unit: "pcs",
+    });
+    itemId = item.id;
+    await recordStockIn(admin, OWNER_ID, {
+      itemId,
+      qty: KNOWN_QTY,
+      unitCost: KNOWN_UNIT_COST,
+      batchDate: today,
+    });
   });
 
   afterAll(async () => {
+    await admin.from("stock_movements").delete().eq("item_id", itemId);
+    await admin.from("batches").delete().eq("item_id", itemId);
+    await admin.from("audit_log").delete().eq("actor_id", OWNER_ID);
+    await admin.from("items").delete().eq("id", itemId);
+    await admin.from("categories").delete().eq("id", categoryId);
     await admin.auth.admin.deleteUser(OWNER_ID);
     await admin.auth.admin.deleteUser(ASSISTANT_ID);
   });
@@ -563,5 +593,17 @@ describe("getReportTotals", () => {
     const result = await getReportTotals(ownerClient, admin, "owner", { showCostToAssistant: false }, { period: "year", year: todayYear });
     expect(result.permitted).toBe(true);
     expect(result.totals).toBeDefined();
+  });
+
+  test("returns the actual seeded purchase total, not just a defined object, for every period", async () => {
+    const day = await getReportTotals(ownerClient, admin, "owner", { showCostToAssistant: false }, { period: "day", date: today });
+    expect(day.totals?.purchases).toBe(KNOWN_PURCHASE_TOTAL);
+    expect(day.totals?.stockOutValue).toBe(0);
+
+    const month = await getReportTotals(ownerClient, admin, "owner", { showCostToAssistant: false }, { period: "month", year: todayYear, month: todayMonth });
+    expect(month.totals?.purchases).toBeGreaterThanOrEqual(KNOWN_PURCHASE_TOTAL);
+
+    const year = await getReportTotals(ownerClient, admin, "owner", { showCostToAssistant: false }, { period: "year", year: todayYear });
+    expect(year.totals?.purchases).toBeGreaterThanOrEqual(KNOWN_PURCHASE_TOTAL);
   });
 });
