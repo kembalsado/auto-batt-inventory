@@ -901,6 +901,132 @@ export async function getAnnualReport(
   return { year, months, purchases, stockOutValue };
 }
 
+/** One item's stock-out value within a `getTopMoversByDateRange` range,
+ * as returned by that function. */
+export interface TopMover {
+  itemId: string;
+  sku: string;
+  name: string;
+  stockOutValue: number;
+}
+
+/**
+ * Ranks items by FIFO-allocated stock-out value (`qty_allocated *
+ * unit_cost_at_allocation`, summed per item) across every non-voided OUT
+ * movement whose date falls within `startDate`..`endDate` (inclusive),
+ * returning the top `limit` (default 5), highest value first.
+ *
+ * Ranks by value, not quantity: items are tracked in mixed units (pcs,
+ * sets, etc.), so summed quantities aren't comparable across items the
+ * way money always is.
+ *
+ * Same two-step, application-joined shape as `getStockOutValueByDate`
+ * (OUT movements in range, then the `movement_allocations` rows they
+ * produced), just grouped by `item_id` instead of by date. Single-client
+ * signature, like `getStockOutValueByDate` — cost here comes straight
+ * from `movement_allocations.unit_cost_at_allocation`, with no
+ * `batches_for_viewer` cost-gate dependency, so there's no need for a
+ * session client; `adminSupabase` must be the service-role client (the
+ * only one with any readable path to `movement_allocations`).
+ *
+ * Voided-OUT exclusion happens at the `stock_movements` step
+ * (`voided_at is null`), same reasoning as `getStockOutValueByDate`.
+ *
+ * Ranking itself happens over every item with a nonzero total, by value
+ * descending with `item_id` as a stable secondary key — only then is the
+ * list sliced to `limit` and `name`/`sku` resolved for just those items
+ * (never the whole `items` table). The *returned* order re-sorts that
+ * slice by value descending, name ascending for ties, so two items tied
+ * on value always come back in the same order regardless of query
+ * timing — `item_id` order alone would otherwise look arbitrary to a
+ * caller.
+ *
+ * Returns `[]` (never throws) when no OUT movement falls in range — same
+ * convention as every other function in this file.
+ */
+export async function getTopMoversByDateRange(
+  adminSupabase: SupabaseClient,
+  startDate: string,
+  endDate: string,
+  limit: number = 5
+): Promise<TopMover[]> {
+  const movementRows = await fetchAllPages<StockOutMovementRow & { item_id: string }>((offset) =>
+    adminSupabase
+      .from("stock_movements")
+      .select("id, movement_date, item_id")
+      .eq("type", "OUT")
+      .is("voided_at", null)
+      .gte("movement_date", startDate)
+      .lte("movement_date", endDate)
+      .order("id", { ascending: true })
+      .range(offset, offset + PAGE_SIZE - 1)
+  );
+
+  if (movementRows.length === 0) {
+    return [];
+  }
+
+  const movementIds = movementRows.map((m) => m.id);
+  const itemIdByMovementId = new Map<string, string>();
+  for (const movement of movementRows) {
+    itemIdByMovementId.set(movement.id, movement.item_id);
+  }
+
+  const allocationRows = await fetchAllForIds<AllocationRow>(
+    movementIds,
+    (idChunk, offset) =>
+      adminSupabase
+        .from("movement_allocations")
+        .select("movement_id, qty_allocated, unit_cost_at_allocation")
+        .in("movement_id", idChunk)
+        .order("id", { ascending: true })
+        .range(offset, offset + PAGE_SIZE - 1)
+  );
+
+  const valueByItemId = new Map<string, number>();
+  for (const allocation of allocationRows) {
+    const itemId = itemIdByMovementId.get(allocation.movement_id);
+    if (!itemId) {
+      continue;
+    }
+    const cost = Number(allocation.qty_allocated) * Number(allocation.unit_cost_at_allocation);
+    valueByItemId.set(itemId, (valueByItemId.get(itemId) ?? 0) + cost);
+  }
+
+  const ranked = Array.from(valueByItemId.entries())
+    .sort(([itemIdA, valueA], [itemIdB, valueB]) =>
+      valueB !== valueA ? valueB - valueA : itemIdA.localeCompare(itemIdB)
+    )
+    .slice(0, limit);
+
+  if (ranked.length === 0) {
+    return [];
+  }
+
+  const topIds = ranked.map(([itemId]) => itemId);
+  const { data: itemRows, error } = await adminSupabase
+    .from("items")
+    .select("id, sku, name")
+    .in("id", topIds);
+  if (error) {
+    throw error;
+  }
+
+  const itemById = new Map<string, { sku: string; name: string }>();
+  for (const item of itemRows ?? []) {
+    itemById.set(item.id, { sku: item.sku, name: item.name });
+  }
+
+  const movers: TopMover[] = ranked.map(([itemId, stockOutValue]) => {
+    const item = itemById.get(itemId)!;
+    return { itemId, sku: item.sku, name: item.name, stockOutValue };
+  });
+
+  movers.sort((a, b) => (b.stockOutValue !== a.stockOutValue ? b.stockOutValue - a.stockOutValue : a.name.localeCompare(b.name)));
+
+  return movers;
+}
+
 /** The Reports page's resolved view/date state, as `parseReportsViewParams`
  * below derives it from a request's raw query-string params. */
 export interface ReportsViewParams {

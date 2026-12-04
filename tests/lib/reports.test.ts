@@ -12,6 +12,7 @@ import {
   getAnnualReport,
   getItemActivityByDate,
   getItemActivityByDateRange,
+  getTopMoversByDateRange,
   parseReportsViewParams,
 } from "@/lib/reports";
 
@@ -825,6 +826,76 @@ describe("getPurchasesByDate / getStockOutValueByDate", () => {
       expect(report.purchases).toBe(0);
       expect(report.stockOutValue).toBe(0);
       expect(report.days.every((d) => d.purchases === 0 && d.stockOutValue === 0)).toBe(true);
+    });
+  });
+
+  describe("getTopMoversByDateRange", () => {
+    async function makeMoverItem(label: string) {
+      const runId = randomUUID().slice(0, 8);
+      const category = await createCategory(admin, OWNER_ID, `TopMovers-${label}-${runId}`);
+      createdCategoryIds.push(category.id);
+      const item = await createItem(admin, OWNER_ID, {
+        name: `Top Mover ${label}`,
+        categoryId: category.id,
+        unit: "pcs",
+      });
+      createdItemIds.push(item.id);
+      return item;
+    }
+
+    test("ranks items by stock-out value, descending, across the range", async () => {
+      const itemA = await makeMoverItem("A");
+      const itemB = await makeMoverItem("B");
+      await recordStockIn(admin, OWNER_ID, { itemId: itemA.id, qty: 10, unitCost: 100, batchDate: "2026-02-01" });
+      await recordStockOut(admin, OWNER_ID, { itemId: itemA.id, qty: 5, movementDate: "2026-02-05" }); // 500
+      await recordStockIn(admin, OWNER_ID, { itemId: itemB.id, qty: 10, unitCost: 10, batchDate: "2026-02-01" });
+      await recordStockOut(admin, OWNER_ID, { itemId: itemB.id, qty: 2, movementDate: "2026-02-06" }); // 20
+
+      const result = await getTopMoversByDateRange(admin, "2026-02-01", "2026-02-28");
+      expect(result[0]).toMatchObject({ itemId: itemA.id, name: "Top Mover A", stockOutValue: 500 });
+      expect(result[1]).toMatchObject({ itemId: itemB.id, name: "Top Mover B", stockOutValue: 20 });
+    });
+
+    test("a voided OUT movement contributes nothing, even though its movement_allocations rows still exist", async () => {
+      const item = await makeMoverItem("Voided");
+      await recordStockIn(admin, OWNER_ID, { itemId: item.id, qty: 10, unitCost: 100, batchDate: "2026-03-10" });
+      const { movementId } = await recordStockOut(admin, OWNER_ID, { itemId: item.id, qty: 5, movementDate: "2026-03-11" });
+      await voidMovement(admin, OWNER_ID, movementId);
+
+      const result = await getTopMoversByDateRange(admin, "2026-03-01", "2026-03-31");
+      expect(result.find((m) => m.itemId === item.id)).toBeUndefined();
+    });
+
+    test("limit caps the number of items returned to the highest-ranked ones", async () => {
+      const itemA = await makeMoverItem("Limit-A");
+      const itemB = await makeMoverItem("Limit-B");
+      const itemC = await makeMoverItem("Limit-C");
+      for (const [item, qty] of [[itemA, 1], [itemB, 2], [itemC, 3]] as const) {
+        await recordStockIn(admin, OWNER_ID, { itemId: item.id, qty: 10, unitCost: 10, batchDate: "2026-04-12" });
+        await recordStockOut(admin, OWNER_ID, { itemId: item.id, qty, movementDate: "2026-04-13" });
+      }
+
+      const result = await getTopMoversByDateRange(admin, "2026-04-01", "2026-04-30", 2);
+      expect(result).toHaveLength(2);
+      expect(result.map((m) => m.itemId)).toEqual([itemC.id, itemB.id]);
+    });
+
+    test("ties on stock-out value break deterministically by name", async () => {
+      const itemZ = await makeMoverItem("Z-Tie");
+      const itemY = await makeMoverItem("Y-Tie");
+      for (const item of [itemZ, itemY]) {
+        await recordStockIn(admin, OWNER_ID, { itemId: item.id, qty: 10, unitCost: 10, batchDate: "2026-05-14" });
+        await recordStockOut(admin, OWNER_ID, { itemId: item.id, qty: 1, movementDate: "2026-05-15" });
+      }
+
+      const result = await getTopMoversByDateRange(admin, "2026-05-01", "2026-05-31");
+      const tied = result.filter((m) => m.itemId === itemZ.id || m.itemId === itemY.id);
+      expect(tied.map((m) => m.name)).toEqual(["Top Mover Y-Tie", "Top Mover Z-Tie"]);
+    });
+
+    test("an empty range returns an empty array, not an error", async () => {
+      const result = await getTopMoversByDateRange(admin, "2099-01-01", "2099-01-31");
+      expect(result).toEqual([]);
     });
   });
 });
