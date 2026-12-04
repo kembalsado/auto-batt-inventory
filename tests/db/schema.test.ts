@@ -244,7 +244,7 @@ test("items no longer has make_id, model, variant, or year columns", async () =>
   expect(error).not.toBeNull(); // column doesn't exist
 });
 
-test("item_fitments has item_id, make_id (nullable), model, variant, year_from, year_to columns", async () => {
+test("item_fitments has item_id, make_id (nullable), model, variant, year_from, year_to, year_to_present columns", async () => {
   const supabase = createAdminClient();
   const { data: category } = await supabase
     .from("categories").insert({ name: `fitment-schema-cat-${Date.now()}` }).select().single();
@@ -254,10 +254,10 @@ test("item_fitments has item_id, make_id (nullable), model, variant, year_from, 
   const { data, error } = await supabase
     .from("item_fitments")
     .insert({ item_id: item!.id })
-    .select("id, item_id, make_id, model, variant, year_from, year_to")
+    .select("id, item_id, make_id, model, variant, year_from, year_to, year_to_present")
     .single();
   expect(error).toBeNull();
-  expect(data).toMatchObject({ item_id: item!.id, make_id: null, model: null, variant: null, year_from: null, year_to: null });
+  expect(data).toMatchObject({ item_id: item!.id, make_id: null, model: null, variant: null, year_from: null, year_to: null, year_to_present: false });
   await supabase.from("items").delete().eq("id", item!.id);
   await supabase.from("categories").delete().eq("id", category!.id);
 });
