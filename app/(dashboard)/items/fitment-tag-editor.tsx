@@ -23,6 +23,7 @@ export interface FitmentChip {
   variant: string | null;
   yearFrom: number | null;
   yearTo: number | null;
+  yearToPresent: boolean;
 }
 
 export interface FitmentTagEditorProps {
@@ -116,6 +117,14 @@ export function FitmentTagEditor({
       return;
     }
 
+    const yearToIsPresent = /^p$/i.test(yearTo.trim());
+
+    // "Present" needs a known start — refused the same way an inverted
+    // range is: silent no-op, values left in place to correct.
+    if (yearToIsPresent && !yearFrom) {
+      return;
+    }
+
     // A fitment's year is always a complete range (formatFitment,
     // replaceFitmentsForItem, and the backfill migration all assume this —
     // "equal for a single year" when there's just one). The add-row lets a
@@ -140,7 +149,8 @@ export function FitmentTagEditor({
         model: model.trim() || null,
         variant: variant.trim() || null,
         yearFrom: toNullableNumber(effectiveYearFrom),
-        yearTo: toNullableNumber(effectiveYearTo),
+        yearTo: yearToIsPresent ? null : toNullableNumber(effectiveYearTo),
+        yearToPresent: yearToIsPresent,
       },
     ]);
     setMakeId("");
@@ -180,6 +190,7 @@ export function FitmentTagEditor({
       variant: chip.variant,
       yearFrom: chip.yearFrom,
       yearTo: chip.yearTo,
+      yearToPresent: chip.yearToPresent,
     }))
   );
 
@@ -196,6 +207,7 @@ export function FitmentTagEditor({
               variant: chip.variant,
               yearFrom: chip.yearFrom,
               yearTo: chip.yearTo,
+              yearToPresent: chip.yearToPresent,
             });
             return (
               <Badge key={chip.key} variant="secondary" className="gap-1.5 py-1">
@@ -290,9 +302,7 @@ export function FitmentTagEditor({
           <Label htmlFor="fitment-year-to">Year to</Label>
           <Input
             id="fitment-year-to"
-            type="number"
-            min={MIN_YEAR}
-            max={MAX_YEAR}
+            type="text"
             value={yearTo}
             onChange={(e) => setYearTo(e.target.value)}
             onKeyDown={handleAddKeyDown}

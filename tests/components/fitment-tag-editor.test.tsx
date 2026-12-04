@@ -6,7 +6,7 @@ const makes = [{ id: "m1", name: "Toyota" }];
 test("starts with the initial chips rendered and serialized into the hidden field", () => {
   const { container } = render(
     <FitmentTagEditor makes={makes} models={[]} variantSuggestions={[]}
-      initialFitments={[{ key: "k1", id: "f1", makeId: "m1", model: "Vios", variant: null, yearFrom: 2018, yearTo: 2018 }]} />
+      initialFitments={[{ key: "k1", id: "f1", makeId: "m1", model: "Vios", variant: null, yearFrom: 2018, yearTo: 2018, yearToPresent: false }]} />
   );
   // Scoped to the chip itself, not a bare screen.getByText(/Toyota/) —
   // the Make select below also has an option literally reading "Toyota",
@@ -18,7 +18,7 @@ test("starts with the initial chips rendered and serialized into the hidden fiel
   expect(chip).toHaveTextContent(/Toyota/);
   expect(chip).toHaveTextContent(/Vios/);
   const hidden = container.querySelector('input[name="fitments"]') as HTMLInputElement;
-  expect(JSON.parse(hidden.value)).toEqual([{ id: "f1", makeId: "m1", model: "Vios", variant: null, yearFrom: 2018, yearTo: 2018 }]);
+  expect(JSON.parse(hidden.value)).toEqual([{ id: "f1", makeId: "m1", model: "Vios", variant: null, yearFrom: 2018, yearTo: 2018, yearToPresent: false }]);
 });
 
 test("the Make select renders each make's name as real visible option text, not just an accessible label", () => {
@@ -39,7 +39,7 @@ test("Add appends a new chip (no id) with the entered fields, and updates the hi
   fireEvent.click(screen.getByRole("button", { name: /add/i }));
   expect(screen.getByText(/Terra/)).toBeInTheDocument();
   const hidden = container.querySelector('input[name="fitments"]') as HTMLInputElement;
-  expect(JSON.parse(hidden.value)).toEqual([{ id: undefined, makeId: null, model: "Terra", variant: null, yearFrom: null, yearTo: null }]);
+  expect(JSON.parse(hidden.value)).toEqual([{ id: undefined, makeId: null, model: "Terra", variant: null, yearFrom: null, yearTo: null, yearToPresent: false }]);
 });
 
 test("Add mirrors a lone Year-from value into Year-to instead of leaving a literal null", () => {
@@ -50,7 +50,7 @@ test("Add mirrors a lone Year-from value into Year-to instead of leaving a liter
   expect(screen.getByText(/Avanza/)).toBeInTheDocument();
   expect(screen.queryByText(/null/i)).not.toBeInTheDocument();
   const hidden = container.querySelector('input[name="fitments"]') as HTMLInputElement;
-  expect(JSON.parse(hidden.value)).toEqual([{ id: undefined, makeId: null, model: "Avanza", variant: null, yearFrom: 2020, yearTo: 2020 }]);
+  expect(JSON.parse(hidden.value)).toEqual([{ id: undefined, makeId: null, model: "Avanza", variant: null, yearFrom: 2020, yearTo: 2020, yearToPresent: false }]);
 });
 
 test("Add mirrors a lone Year-to value into Year-from, the symmetric case", () => {
@@ -60,7 +60,7 @@ test("Add mirrors a lone Year-to value into Year-from, the symmetric case", () =
   fireEvent.click(screen.getByRole("button", { name: /add/i }));
   expect(screen.queryByText(/null/i)).not.toBeInTheDocument();
   const hidden = container.querySelector('input[name="fitments"]') as HTMLInputElement;
-  expect(JSON.parse(hidden.value)).toEqual([{ id: undefined, makeId: null, model: "Avanza", variant: null, yearFrom: 2020, yearTo: 2020 }]);
+  expect(JSON.parse(hidden.value)).toEqual([{ id: undefined, makeId: null, model: "Avanza", variant: null, yearFrom: 2020, yearTo: 2020, yearToPresent: false }]);
 });
 
 test("Add does nothing when every field is empty", () => {
@@ -84,17 +84,14 @@ test("Add accepts a Year-to-only entry, mirroring it into Year-from", () => {
   fireEvent.change(screen.getByLabelText(/year to/i), { target: { value: "2020" } });
   fireEvent.click(screen.getByRole("button", { name: /add/i }));
   const hidden = container.querySelector('input[name="fitments"]') as HTMLInputElement;
-  expect(JSON.parse(hidden.value)).toEqual([{ id: undefined, makeId: null, model: null, variant: null, yearFrom: 2020, yearTo: 2020 }]);
+  expect(JSON.parse(hidden.value)).toEqual([{ id: undefined, makeId: null, model: null, variant: null, yearFrom: 2020, yearTo: 2020, yearToPresent: false }]);
 });
 
-test("both Year inputs carry the same 1900..next-year bounds the old single Year field had", () => {
+test("Year-from carries the same 1900..next-year bounds the old single Year field had", () => {
   render(<FitmentTagEditor makes={makes} models={[]} variantSuggestions={[]} initialFitments={[]} />);
-  const nextYear = String(new Date().getFullYear() + 1);
-  for (const label of [/year from/i, /year to/i]) {
-    const input = screen.getByLabelText(label);
-    expect(input).toHaveAttribute("min", "1900");
-    expect(input).toHaveAttribute("max", nextYear);
-  }
+  const input = screen.getByLabelText(/year from/i);
+  expect(input).toHaveAttribute("min", "1900");
+  expect(input).toHaveAttribute("max", String(new Date().getFullYear() + 1));
 });
 
 test("Add refuses an inverted year range instead of adding a nonsense 2022–2018 chip", () => {
@@ -110,7 +107,7 @@ test("Add refuses an inverted year range instead of adding a nonsense 2022–201
   fireEvent.change(screen.getByLabelText(/year from/i), { target: { value: "2018" } });
   fireEvent.change(screen.getByLabelText(/year to/i), { target: { value: "2022" } });
   fireEvent.click(screen.getByRole("button", { name: /add/i }));
-  expect(JSON.parse(hidden.value)).toEqual([{ id: undefined, makeId: null, model: "Vios", variant: null, yearFrom: 2018, yearTo: 2022 }]);
+  expect(JSON.parse(hidden.value)).toEqual([{ id: undefined, makeId: null, model: "Vios", variant: null, yearFrom: 2018, yearTo: 2022, yearToPresent: false }]);
 });
 
 test("pressing Enter in the Model input adds the chip instead of submitting the surrounding form", () => {
@@ -135,7 +132,7 @@ test("pressing Enter in the Model input adds the chip instead of submitting the 
   expect(onSubmit).not.toHaveBeenCalled();
   expect(screen.getByRole("button", { name: /remove/i })).toBeInTheDocument();
   const hidden = container.querySelector('input[name="fitments"]') as HTMLInputElement;
-  expect(JSON.parse(hidden.value)).toEqual([{ id: undefined, makeId: null, model: "Terra", variant: null, yearFrom: null, yearTo: null }]);
+  expect(JSON.parse(hidden.value)).toEqual([{ id: undefined, makeId: null, model: "Terra", variant: null, yearFrom: null, yearTo: null, yearToPresent: false }]);
   // The add-row is cleared, same as clicking Add.
   expect((model as HTMLInputElement).value).toBe("");
 });
@@ -162,7 +159,7 @@ test("Enter adds the chip from the Variant, Year-from and Year-to inputs too", (
 test("removing a chip drops it from both the display and the hidden field", () => {
   const { container } = render(
     <FitmentTagEditor makes={makes} models={[]} variantSuggestions={[]}
-      initialFitments={[{ key: "k1", id: "f1", makeId: "m1", model: "Vios", variant: null, yearFrom: 2018, yearTo: 2018 }]} />
+      initialFitments={[{ key: "k1", id: "f1", makeId: "m1", model: "Vios", variant: null, yearFrom: 2018, yearTo: 2018, yearToPresent: false }]} />
   );
   fireEvent.click(screen.getByRole("button", { name: /remove/i }));
   expect(screen.queryByText(/Vios/)).not.toBeInTheDocument();
@@ -194,7 +191,7 @@ test("Model suggestions are filtered to the selected Make", () => {
 test("Add is blocked, with a visible message, when Make + Model matches an existing chip case/whitespace-insensitively, even with a different Variant and Year", () => {
   const { container } = render(
     <FitmentTagEditor makes={makes} models={[]} variantSuggestions={[]}
-      initialFitments={[{ key: "k1", id: "f1", makeId: "m1", model: "Vios", variant: "E", yearFrom: 2015, yearTo: 2018 }]} />
+      initialFitments={[{ key: "k1", id: "f1", makeId: "m1", model: "Vios", variant: "E", yearFrom: 2015, yearTo: 2018, yearToPresent: false }]} />
   );
   fireEvent.change(screen.getByLabelText("Make"), { target: { value: "m1" } });
   fireEvent.change(screen.getByLabelText(/model/i), { target: { value: " VIOS " } });
@@ -211,7 +208,7 @@ test("Add is blocked, with a visible message, when Make + Model matches an exist
 test("Enter in the Model input does not add a duplicate chip either, since it calls handleAdd directly", () => {
   const { container } = render(
     <FitmentTagEditor makes={makes} models={[]} variantSuggestions={[]}
-      initialFitments={[{ key: "k1", id: "f1", makeId: "m1", model: "Vios", variant: null, yearFrom: null, yearTo: null }]} />
+      initialFitments={[{ key: "k1", id: "f1", makeId: "m1", model: "Vios", variant: null, yearFrom: null, yearTo: null, yearToPresent: false }]} />
   );
   fireEvent.change(screen.getByLabelText("Make"), { target: { value: "m1" } });
   const model = screen.getByLabelText(/model/i);
@@ -225,7 +222,7 @@ test("Enter in the Model input does not add a duplicate chip either, since it ca
 test("a different Model under the same Make is not blocked", () => {
   const { container } = render(
     <FitmentTagEditor makes={makes} models={[]} variantSuggestions={[]}
-      initialFitments={[{ key: "k1", id: "f1", makeId: "m1", model: "Vios", variant: null, yearFrom: null, yearTo: null }]} />
+      initialFitments={[{ key: "k1", id: "f1", makeId: "m1", model: "Vios", variant: null, yearFrom: null, yearTo: null, yearToPresent: false }]} />
   );
   fireEvent.change(screen.getByLabelText("Make"), { target: { value: "m1" } });
   fireEvent.change(screen.getByLabelText(/model/i), { target: { value: "Innova" } });
@@ -238,7 +235,7 @@ test("a different Model under the same Make is not blocked", () => {
 test("the same Model text under no Make matches an existing no-Make chip, and is not blocked when Make differs", () => {
   render(
     <FitmentTagEditor makes={makes} models={[]} variantSuggestions={[]}
-      initialFitments={[{ key: "k1", id: "f1", makeId: null, model: "Vios", variant: null, yearFrom: null, yearTo: null }]} />
+      initialFitments={[{ key: "k1", id: "f1", makeId: null, model: "Vios", variant: null, yearFrom: null, yearTo: null, yearToPresent: false }]} />
   );
   // No Make selected + same Model text as the existing no-Make chip: blocked.
   fireEvent.change(screen.getByLabelText(/model/i), { target: { value: "Vios" } });
@@ -252,7 +249,7 @@ test("the same Model text under no Make matches an existing no-Make chip, and is
 test("removing the conflicting chip re-enables adding the same Make + Model", () => {
   const { container } = render(
     <FitmentTagEditor makes={makes} models={[]} variantSuggestions={[]}
-      initialFitments={[{ key: "k1", id: "f1", makeId: "m1", model: "Vios", variant: null, yearFrom: null, yearTo: null }]} />
+      initialFitments={[{ key: "k1", id: "f1", makeId: "m1", model: "Vios", variant: null, yearFrom: null, yearTo: null, yearToPresent: false }]} />
   );
   fireEvent.change(screen.getByLabelText("Make"), { target: { value: "m1" } });
   fireEvent.change(screen.getByLabelText(/model/i), { target: { value: "Vios" } });
@@ -263,13 +260,13 @@ test("removing the conflicting chip re-enables adding the same Make + Model", ()
 
   fireEvent.click(screen.getByRole("button", { name: /add/i }));
   const hidden = container.querySelector('input[name="fitments"]') as HTMLInputElement;
-  expect(JSON.parse(hidden.value)).toEqual([{ id: undefined, makeId: "m1", model: "Vios", variant: null, yearFrom: null, yearTo: null }]);
+  expect(JSON.parse(hidden.value)).toEqual([{ id: undefined, makeId: "m1", model: "Vios", variant: null, yearFrom: null, yearTo: null, yearToPresent: false }]);
 });
 
 test("a second variant-only fitment (blank Make and Model) is not blocked as a duplicate of the first", () => {
   const { container } = render(
     <FitmentTagEditor makes={makes} models={[]} variantSuggestions={[]}
-      initialFitments={[{ key: "k1", id: "f1", makeId: null, model: null, variant: "Diesel", yearFrom: null, yearTo: null }]} />
+      initialFitments={[{ key: "k1", id: "f1", makeId: null, model: null, variant: "Diesel", yearFrom: null, yearTo: null, yearToPresent: false }]} />
   );
   fireEvent.change(screen.getByLabelText(/variant/i), { target: { value: "Gasoline" } });
   expect(screen.getByRole("button", { name: /add/i })).toBeEnabled();
@@ -283,11 +280,65 @@ test("a second variant-only fitment (blank Make and Model) is not blocked as a d
 test("the duplicate message has role=alert, like every other inline error in this app", () => {
   render(
     <FitmentTagEditor makes={makes} models={[]} variantSuggestions={[]}
-      initialFitments={[{ key: "k1", id: "f1", makeId: "m1", model: "Vios", variant: null, yearFrom: null, yearTo: null }]} />
+      initialFitments={[{ key: "k1", id: "f1", makeId: "m1", model: "Vios", variant: null, yearFrom: null, yearTo: null, yearToPresent: false }]} />
   );
   fireEvent.change(screen.getByLabelText("Make"), { target: { value: "m1" } });
   fireEvent.change(screen.getByLabelText(/model/i), { target: { value: "Vios" } });
   expect(screen.getByRole("alert")).toHaveTextContent(/already added/i);
+});
+
+test("typing P into Year-to marks the fitment Present, rendering \"<Year-from>–Present\"", () => {
+  const { container } = render(<FitmentTagEditor makes={makes} models={[]} variantSuggestions={[]} initialFitments={[]} />);
+  fireEvent.change(screen.getByLabelText(/model/i), { target: { value: "Vios" } });
+  fireEvent.change(screen.getByLabelText(/year from/i), { target: { value: "2015" } });
+  fireEvent.change(screen.getByLabelText(/year to/i), { target: { value: "P" } });
+  fireEvent.click(screen.getByRole("button", { name: /add/i }));
+
+  expect(screen.getByText(/2015–Present/)).toBeInTheDocument();
+  const hidden = container.querySelector('input[name="fitments"]') as HTMLInputElement;
+  expect(JSON.parse(hidden.value)).toEqual([{ id: undefined, makeId: null, model: "Vios", variant: null, yearFrom: 2015, yearTo: null, yearToPresent: true }]);
+});
+
+test("Year-to accepts lowercase p with surrounding whitespace, same as uppercase P", () => {
+  const { container } = render(<FitmentTagEditor makes={makes} models={[]} variantSuggestions={[]} initialFitments={[]} />);
+  fireEvent.change(screen.getByLabelText(/model/i), { target: { value: "Vios" } });
+  fireEvent.change(screen.getByLabelText(/year from/i), { target: { value: "2015" } });
+  fireEvent.change(screen.getByLabelText(/year to/i), { target: { value: " p " } });
+  fireEvent.click(screen.getByRole("button", { name: /add/i }));
+
+  const hidden = container.querySelector('input[name="fitments"]') as HTMLInputElement;
+  expect(JSON.parse(hidden.value)).toEqual([{ id: undefined, makeId: null, model: "Vios", variant: null, yearFrom: 2015, yearTo: null, yearToPresent: true }]);
+});
+
+test("Present with no Year-from is refused, same convention as an inverted year range", () => {
+  const { container } = render(<FitmentTagEditor makes={makes} models={[]} variantSuggestions={[]} initialFitments={[]} />);
+  fireEvent.change(screen.getByLabelText(/model/i), { target: { value: "Vios" } });
+  fireEvent.change(screen.getByLabelText(/year to/i), { target: { value: "P" } });
+  fireEvent.click(screen.getByRole("button", { name: /add/i }));
+
+  expect(screen.queryByRole("button", { name: /remove/i })).not.toBeInTheDocument();
+  const hidden = container.querySelector('input[name="fitments"]') as HTMLInputElement;
+  expect(JSON.parse(hidden.value)).toEqual([]);
+});
+
+test("the Year-to input is a plain text field, not a number field, so it can accept P", () => {
+  render(<FitmentTagEditor makes={makes} models={[]} variantSuggestions={[]} initialFitments={[]} />);
+  expect(screen.getByLabelText(/year to/i)).toHaveAttribute("type", "text");
+});
+
+test("a Present year does not exempt a Make + Model duplicate", () => {
+  const { container } = render(
+    <FitmentTagEditor makes={makes} models={[]} variantSuggestions={[]}
+      initialFitments={[{ key: "k1", id: "f1", makeId: "m1", model: "Vios", variant: null, yearFrom: 2015, yearTo: 2018, yearToPresent: false }]} />
+  );
+  fireEvent.change(screen.getByLabelText("Make"), { target: { value: "m1" } });
+  fireEvent.change(screen.getByLabelText(/model/i), { target: { value: "Vios" } });
+  fireEvent.change(screen.getByLabelText(/year from/i), { target: { value: "2020" } });
+  fireEvent.change(screen.getByLabelText(/year to/i), { target: { value: "P" } });
+
+  expect(screen.getByRole("button", { name: /add/i })).toBeDisabled();
+  const hidden = container.querySelector('input[name="fitments"]') as HTMLInputElement;
+  expect(JSON.parse(hidden.value)).toHaveLength(1);
 });
 
 test("Model suggestions show every model, deduped, when no Make is selected", () => {

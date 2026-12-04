@@ -195,6 +195,7 @@ export default async function EditItemPage({
       variant: fitment.variant,
       yearFrom: fitment.yearFrom,
       yearTo: fitment.yearTo,
+      yearToPresent: fitment.yearToPresent,
     }));
   }
 
