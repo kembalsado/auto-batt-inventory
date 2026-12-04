@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { createServerClient } from "@/lib/supabase/server";
 import { getRole, isOwnerOnlyRoute } from "@/lib/permissions";
 import { Sidebar } from "@/components/sidebar";
+import { AssistantChat } from "@/components/assistant-chat";
 
 // Every dashboard route reads the caller's session (cookies) and renders
 // per-user data, so there is nothing valid to prerender here — force
@@ -54,6 +55,7 @@ export default async function DashboardLayout({
           call for why a server-sourced pathname goes stale there. */}
       <Sidebar role={role} />
       <main className="flex-1 overflow-y-auto p-4 md:p-8">{children}</main>
+      <AssistantChat />
     </div>
   );
 }
