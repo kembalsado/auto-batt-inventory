@@ -5,17 +5,22 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getRole, canSeeCost } from "@/lib/permissions";
 import { getSettings } from "@/lib/settings";
 import { manilaToday } from "@/lib/date";
+import { firstDayOfMonth, lastDayOfMonth } from "@/lib/calendar";
 import {
   getDailyReport,
   getMonthlyReport,
   getAnnualReport,
   getItemActivityByDate,
+  getTopMoversByDateRange,
   parseReportsViewParams,
   type ItemActivity,
+  type TopMover,
 } from "@/lib/reports";
 import { formatCurrency } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { ReportTable, type ReportTableRow } from "./report-table";
+import { ReportTrendChart, type TrendChartPoint } from "./report-trend-chart";
+import { TopMoversChart } from "./top-movers-chart";
 import { ItemActivityList } from "./item-activity-list";
 import { PendingIcon, PendingLabel, PendingSubmitButton } from "./pending-indicators";
 import { PrintExportButton } from "./print-export-button";
@@ -154,6 +159,8 @@ export default async function ReportsPage({
   let purchases = 0;
   let stockOutValue = 0;
   let tableRows: ReportTableRow[] = [];
+  let trendData: TrendChartPoint[] = [];
+  let topMovers: TopMover[] = [];
   let itemActivity: ItemActivity[] = [];
   let monthDayActivity: ItemActivity[] | null = null;
   let periodLabel = "";
@@ -189,11 +196,12 @@ export default async function ReportsPage({
       /^\d{4}-\d{2}-\d{2}$/.test(dateParam) &&
       dateParam.startsWith(`${year}-${pad2(month)}`);
 
-    const [report, dayActivity] = await Promise.all([
+    const [report, dayActivity, movers] = await Promise.all([
       getMonthlyReport(supabase, adminSupabase, year, month),
       shouldFetchDayActivity
         ? getItemActivityByDate(supabase, adminSupabase, dateParam)
         : Promise.resolve(null),
+      getTopMoversByDateRange(adminSupabase, firstDayOfMonth(year, month), lastDayOfMonth(year, month)),
     ]);
     purchases = report.purchases;
     stockOutValue = report.stockOutValue;
@@ -206,6 +214,8 @@ export default async function ReportsPage({
       stockOutValue: d.stockOutValue,
       href: `${monthHref(year, month)}&date=${d.date}`,
     }));
+    trendData = tableRows;
+    topMovers = movers;
     const prev = shiftMonth(year, month, -1);
     const next = shiftMonth(year, month, 1);
     prevHref = monthHref(prev.year, prev.month);
@@ -213,7 +223,10 @@ export default async function ReportsPage({
     prevLabel = "Previous month";
     nextLabel = "Next month";
   } else {
-    const report = await getAnnualReport(supabase, adminSupabase, year);
+    const [report, movers] = await Promise.all([
+      getAnnualReport(supabase, adminSupabase, year),
+      getTopMoversByDateRange(adminSupabase, `${year}-01-01`, `${year}-12-31`),
+    ]);
     purchases = report.purchases;
     stockOutValue = report.stockOutValue;
     periodLabel = String(year);
@@ -223,6 +236,8 @@ export default async function ReportsPage({
       purchases: m.purchases,
       stockOutValue: m.stockOutValue,
     }));
+    trendData = tableRows;
+    topMovers = movers;
     prevHref = yearHref(year - 1);
     nextHref = yearHref(year + 1);
     prevLabel = "Previous year";
@@ -407,6 +422,8 @@ export default async function ReportsPage({
 
         {view !== "day" && (
           <div className="bg-card px-4 pb-2">
+            <ReportTrendChart data={trendData} />
+            <TopMoversChart movers={topMovers} />
             <ReportTable
               rows={tableRows}
               labelHeader={view === "month" ? "Day" : "Month"}
