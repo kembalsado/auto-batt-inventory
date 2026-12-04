@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildStockListRows } from "@/lib/stock-list";
 import { listFitmentsForItems } from "@/lib/item-fitments";
+import { canSeeCost, type Role, type CostSettingsLike } from "@/lib/permissions";
+import { getDailyReport, getMonthlyReport, getAnnualReport } from "@/lib/reports";
 
 /**
  * One item as the inventory assistant's tools report it — always built
@@ -161,4 +163,52 @@ export async function findCompatibleInStock(
     return { status: "in_stock", inStock, outOfStock };
   }
   return { status: "out_of_stock_only", outOfStock };
+}
+
+/** The result of `getReportTotals` — `totals` is only present when `permitted` is true. */
+export interface AssistantReportResult {
+  permitted: boolean;
+  totals?: { purchases: number; stockOutValue: number };
+}
+
+/**
+ * Purchases + stock-out-value totals for a day, month, or year, gated by
+ * `canSeeCost` exactly as the Reports page gates them: a caller who
+ * can't see cost gets `{ permitted: false }`, never a number or a zero.
+ */
+export async function getReportTotals(
+  supabase: SupabaseClient,
+  adminSupabase: SupabaseClient,
+  role: Role,
+  settings: CostSettingsLike,
+  params:
+    | { period: "day"; date: string }
+    | { period: "month"; year: number; month: number }
+    | { period: "year"; year: number }
+): Promise<AssistantReportResult> {
+  if (!canSeeCost(role, settings)) {
+    return { permitted: false };
+  }
+
+  if (params.period === "day") {
+    const report = await getDailyReport(supabase, adminSupabase, params.date);
+    return {
+      permitted: true,
+      totals: { purchases: report.purchases, stockOutValue: report.stockOutValue },
+    };
+  }
+
+  if (params.period === "month") {
+    const report = await getMonthlyReport(supabase, adminSupabase, params.year, params.month);
+    return {
+      permitted: true,
+      totals: { purchases: report.purchases, stockOutValue: report.stockOutValue },
+    };
+  }
+
+  const report = await getAnnualReport(supabase, adminSupabase, params.year);
+  return {
+    permitted: true,
+    totals: { purchases: report.purchases, stockOutValue: report.stockOutValue },
+  };
 }

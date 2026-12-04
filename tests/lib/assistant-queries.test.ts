@@ -7,7 +7,7 @@ import { recordStockIn } from "@/lib/movements";
 import { createCarMake } from "@/lib/car-makes";
 import { replaceFitmentsForItem } from "@/lib/item-fitments";
 import { getSettings } from "@/lib/settings";
-import { getLowStockItems, getItemStock, findCompatibleInStock } from "@/lib/assistant-queries";
+import { getLowStockItems, getItemStock, findCompatibleInStock, getReportTotals } from "@/lib/assistant-queries";
 
 // Plain anon-key client used to sign in as a real user, same helper shape
 // tests/lib/reports.test.ts uses — a unique storageKey per test file keeps
@@ -478,5 +478,90 @@ describe("findCompatibleInStock", () => {
   test("make match is case-insensitive", async () => {
     const result = await findCompatibleInStock(ownerClient, { make: "toyota", model: viosModel, year: 2012 });
     expect(result.status).toBe("in_stock");
+  });
+});
+
+// getReportTotals takes `settings` as a parameter rather than fetching it
+// itself (see the plan's Task 3 interface), so these tests pass literal
+// CostSettingsLike objects instead of touching the real, shared
+// `app_settings` row — no toggle-and-restore needed here.
+describe("getReportTotals", () => {
+  const admin = createAdminClient();
+  let ownerClient: ReturnType<typeof createAnonClient>;
+  let assistantClient: ReturnType<typeof createAnonClient>;
+  let OWNER_ID: string;
+  let ASSISTANT_ID: string;
+
+  const today = new Date().toISOString().slice(0, 10);
+  const [todayYear, todayMonth] = today.split("-").map(Number);
+
+  beforeAll(async () => {
+    const runId = randomUUID().slice(0, 8);
+    const ownerEmail = `test-report-totals-owner-${runId}@example.com`;
+    const assistantEmail = `test-report-totals-assistant-${runId}@example.com`;
+
+    const { data: owner } = await admin.auth.admin.createUser({
+      email: ownerEmail,
+      password: PASSWORD,
+      email_confirm: true,
+      user_metadata: { role: "owner" },
+    });
+    OWNER_ID = owner!.user!.id;
+
+    const { data: assistant } = await admin.auth.admin.createUser({
+      email: assistantEmail,
+      password: PASSWORD,
+      email_confirm: true,
+      user_metadata: { role: "assistant" },
+    });
+    ASSISTANT_ID = assistant!.user!.id;
+
+    ownerClient = createAnonClient();
+    const { error: ownerSignInError } = await ownerClient.auth.signInWithPassword({
+      email: ownerEmail,
+      password: PASSWORD,
+    });
+    if (ownerSignInError) throw ownerSignInError;
+
+    assistantClient = createAnonClient();
+    const { error: assistantSignInError } = await assistantClient.auth.signInWithPassword({
+      email: assistantEmail,
+      password: PASSWORD,
+    });
+    if (assistantSignInError) throw assistantSignInError;
+  });
+
+  afterAll(async () => {
+    await admin.auth.admin.deleteUser(OWNER_ID);
+    await admin.auth.admin.deleteUser(ASSISTANT_ID);
+  });
+
+  test("owner role gets totals for a day", async () => {
+    const result = await getReportTotals(ownerClient, admin, "owner", { showCostToAssistant: false }, { period: "day", date: today });
+    expect(result.permitted).toBe(true);
+    expect(result.totals).toBeDefined();
+  });
+
+  test("assistant role without show_cost_to_assistant gets permitted:false and no totals", async () => {
+    const result = await getReportTotals(assistantClient, admin, "assistant", { showCostToAssistant: false }, { period: "day", date: today });
+    expect(result).toEqual({ permitted: false });
+  });
+
+  test("assistant role WITH show_cost_to_assistant gets totals", async () => {
+    const result = await getReportTotals(assistantClient, admin, "assistant", { showCostToAssistant: true }, { period: "day", date: today });
+    expect(result.permitted).toBe(true);
+    expect(result.totals).toBeDefined();
+  });
+
+  test("month period rolls up via getMonthlyReport", async () => {
+    const result = await getReportTotals(ownerClient, admin, "owner", { showCostToAssistant: false }, { period: "month", year: todayYear, month: todayMonth });
+    expect(result.permitted).toBe(true);
+    expect(result.totals).toBeDefined();
+  });
+
+  test("year period rolls up via getAnnualReport", async () => {
+    const result = await getReportTotals(ownerClient, admin, "owner", { showCostToAssistant: false }, { period: "year", year: todayYear });
+    expect(result.permitted).toBe(true);
+    expect(result.totals).toBeDefined();
   });
 });
