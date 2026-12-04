@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildStockListRows } from "@/lib/stock-list";
+import { listFitmentsForItems } from "@/lib/item-fitments";
 
 /**
  * One item as the inventory assistant's tools report it — always built
@@ -60,4 +61,104 @@ export async function getItemStock(
         row.vehicleSearchText.toLowerCase().includes(needle)
     )
     .map(toAssistantStockItem);
+}
+
+/** One in-stock or out-of-stock item matched by `findCompatibleInStock`. */
+export interface CompatibleItem {
+  itemId: string;
+  sku: string;
+  name: string;
+  qtyOnHand: number;
+  unit: string;
+}
+
+/**
+ * The result of a car-fitment compatibility search. `ambiguous` only
+ * ever occurs when `make` was not given and the matching fitments span
+ * more than one distinct make — the caller (the chat agent) is expected
+ * to ask which make before trying again.
+ */
+export type FindCompatibleResult =
+  | { status: "in_stock"; inStock: CompatibleItem[]; outOfStock: CompatibleItem[] }
+  | { status: "out_of_stock_only"; outOfStock: CompatibleItem[] }
+  | { status: "no_fitment_data" }
+  | { status: "ambiguous"; candidateMakes: string[] };
+
+/**
+ * Finds items whose `item_fitments` rows match a customer's described
+ * car (model required; make and year optional/best-effort). See the
+ * matching rule in docs/superpowers/plans/2026-12-04-inventory-assistant.md
+ * Task 2.
+ */
+export async function findCompatibleInStock(
+  supabase: SupabaseClient,
+  params: { model: string; make?: string; year?: number }
+): Promise<FindCompatibleResult> {
+  const stockRows = await buildStockListRows(supabase, "assistant");
+  const itemIds = stockRows.map((row) => row.id);
+  const fitmentsByItemId = await listFitmentsForItems(supabase, itemIds);
+
+  const modelNeedle = params.model.toLowerCase();
+  const makeNeedle = params.make?.toLowerCase();
+
+  const matchingItemIds = new Set<string>();
+  const matchingMakeNames = new Set<string>();
+
+  for (const [itemId, fitments] of fitmentsByItemId) {
+    for (const fitment of fitments) {
+      if (!fitment.model?.toLowerCase().includes(modelNeedle)) {
+        continue;
+      }
+      if (makeNeedle && fitment.makeName?.toLowerCase() !== makeNeedle) {
+        continue;
+      }
+      if (params.year != null && fitment.yearFrom != null) {
+        const yearOk =
+          params.year >= fitment.yearFrom &&
+          (fitment.yearToPresent || fitment.yearTo == null || params.year <= fitment.yearTo);
+        if (!yearOk) {
+          continue;
+        }
+      }
+      matchingItemIds.add(itemId);
+      if (fitment.makeName) {
+        matchingMakeNames.add(fitment.makeName);
+      }
+    }
+  }
+
+  if (matchingItemIds.size === 0) {
+    return { status: "no_fitment_data" };
+  }
+
+  if (!makeNeedle && matchingMakeNames.size > 1) {
+    return { status: "ambiguous", candidateMakes: Array.from(matchingMakeNames) };
+  }
+
+  const stockRowById = new Map(stockRows.map((row) => [row.id, row]));
+  const inStock: CompatibleItem[] = [];
+  const outOfStock: CompatibleItem[] = [];
+  for (const itemId of matchingItemIds) {
+    const row = stockRowById.get(itemId);
+    if (!row) {
+      continue;
+    }
+    const item: CompatibleItem = {
+      itemId: row.id,
+      sku: row.sku,
+      name: row.name,
+      qtyOnHand: row.qtyOnHand,
+      unit: row.unit,
+    };
+    if (row.qtyOnHand > 0) {
+      inStock.push(item);
+    } else {
+      outOfStock.push(item);
+    }
+  }
+
+  if (inStock.length > 0) {
+    return { status: "in_stock", inStock, outOfStock };
+  }
+  return { status: "out_of_stock_only", outOfStock };
 }

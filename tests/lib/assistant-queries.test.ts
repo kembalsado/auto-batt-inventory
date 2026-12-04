@@ -7,7 +7,7 @@ import { recordStockIn } from "@/lib/movements";
 import { createCarMake } from "@/lib/car-makes";
 import { replaceFitmentsForItem } from "@/lib/item-fitments";
 import { getSettings } from "@/lib/settings";
-import { getLowStockItems, getItemStock } from "@/lib/assistant-queries";
+import { getLowStockItems, getItemStock, findCompatibleInStock } from "@/lib/assistant-queries";
 
 // Plain anon-key client used to sign in as a real user, same helper shape
 // tests/lib/reports.test.ts uses — a unique storageKey per test file keeps
@@ -224,5 +224,259 @@ describe("getLowStockItems / getItemStock", () => {
       const result = await getItemStock(ownerClient, "no-such-item-xyz-zzz");
       expect(result).toEqual([]);
     });
+  });
+});
+
+// Deviates from the plan's literal test inputs ("Toyota"/"Vios"/"Wigo"/
+// "Civic") in one way: car_makes.name is globally unique and this shared
+// dev database already has the real PH makes seeded
+// (supabase/migrations/0026_seed_ph_car_makes_and_models.sql), so new
+// makes can't be created with those names — and other feature work has
+// left real fitment data (e.g. an actual Toyota Vios fitment) in this
+// same database, so matching on the literal model text "Vios" risks
+// picking up unrelated pre-existing items and breaking a status
+// assertion (an unrelated in-stock "Vios" item would turn an expected
+// out_of_stock_only into in_stock, etc). Ruling: look up the real,
+// already-seeded makes by name (Toyota/Honda/Nissan/Mitsubishi) instead
+// of creating new ones, and suffix every MODEL string with this run's
+// id so it can't collide with any other fitment row in the database.
+// The matching rule under test (case-insensitive substring, year-range,
+// ambiguity-by-make) is identical either way.
+describe("findCompatibleInStock", () => {
+  const admin = createAdminClient();
+  let ownerClient: ReturnType<typeof createAnonClient>;
+
+  const createdItemIds: string[] = [];
+  const createdCategoryIds: string[] = [];
+  let OWNER_ID: string;
+
+  let viosInStockItemId: string;
+  let wigoOutOfStockItemId: string;
+  let viosModel: string;
+  let wigoModel: string;
+  let terraModel: string;
+  let monteroModel: string;
+  let civicModel: string;
+  let nonexistentMake: string;
+
+  async function makeIdByName(name: string): Promise<string> {
+    const { data, error } = await admin
+      .from("car_makes")
+      .select("id")
+      .eq("name", name)
+      .single();
+    if (error) throw error;
+    return data.id;
+  }
+
+  beforeAll(async () => {
+    const runId = randomUUID().slice(0, 8);
+    const ownerEmail = `test-fitment-owner-${runId}@example.com`;
+
+    const { data: user } = await admin.auth.admin.createUser({
+      email: ownerEmail,
+      password: PASSWORD,
+      email_confirm: true,
+      user_metadata: { role: "owner" },
+    });
+    OWNER_ID = user!.user!.id;
+
+    ownerClient = createAnonClient();
+    const { error: signInError } = await ownerClient.auth.signInWithPassword({
+      email: ownerEmail,
+      password: PASSWORD,
+    });
+    if (signInError) {
+      throw signInError;
+    }
+
+    const category = await createCategory(admin, OWNER_ID, `Fitment-${runId}`);
+    createdCategoryIds.push(category.id);
+
+    const toyotaId = await makeIdByName("Toyota");
+    const hondaId = await makeIdByName("Honda");
+    const nissanId = await makeIdByName("Nissan");
+    const mitsubishiId = await makeIdByName("Mitsubishi");
+
+    viosModel = `Vios-${runId}`;
+    wigoModel = `Wigo-${runId}`;
+    terraModel = `Terra-${runId}`;
+    monteroModel = `Montero-${runId}`;
+    civicModel = `Civic-${runId}`;
+    nonexistentMake = `No-Such-Make-${runId}`;
+
+    const viosItem = await createItem(admin, OWNER_ID, {
+      name: `Vios Battery ${runId}`,
+      categoryId: category.id,
+      unit: "pcs",
+    });
+    viosInStockItemId = viosItem.id;
+    createdItemIds.push(viosInStockItemId);
+    await recordStockIn(admin, OWNER_ID, {
+      itemId: viosInStockItemId,
+      qty: 5,
+      unitCost: 100,
+      batchDate: "2026-11-01",
+    });
+    await replaceFitmentsForItem(admin, viosInStockItemId, [
+      { makeId: toyotaId, model: viosModel, variant: null, yearFrom: 2010, yearTo: 2015, yearToPresent: false },
+    ]);
+
+    // Deliberately never stocked in — qtyOnHand stays 0, for the
+    // out_of_stock_only case.
+    const wigoItem = await createItem(admin, OWNER_ID, {
+      name: `Wigo Battery ${runId}`,
+      categoryId: category.id,
+      unit: "pcs",
+    });
+    wigoOutOfStockItemId = wigoItem.id;
+    createdItemIds.push(wigoOutOfStockItemId);
+    await replaceFitmentsForItem(admin, wigoOutOfStockItemId, [
+      { makeId: toyotaId, model: wigoModel, variant: null, yearFrom: 2018, yearTo: 2020, yearToPresent: false },
+    ]);
+
+    const terraItem = await createItem(admin, OWNER_ID, {
+      name: `Terra Battery ${runId}`,
+      categoryId: category.id,
+      unit: "pcs",
+    });
+    createdItemIds.push(terraItem.id);
+    await recordStockIn(admin, OWNER_ID, {
+      itemId: terraItem.id,
+      qty: 2,
+      unitCost: 100,
+      batchDate: "2026-11-01",
+    });
+    await replaceFitmentsForItem(admin, terraItem.id, [
+      { makeId: nissanId, model: terraModel, variant: null, yearFrom: 2015, yearTo: null, yearToPresent: true },
+    ]);
+
+    const monteroItem = await createItem(admin, OWNER_ID, {
+      name: `Montero Battery ${runId}`,
+      categoryId: category.id,
+      unit: "pcs",
+    });
+    createdItemIds.push(monteroItem.id);
+    await recordStockIn(admin, OWNER_ID, {
+      itemId: monteroItem.id,
+      qty: 2,
+      unitCost: 100,
+      batchDate: "2026-11-01",
+    });
+    await replaceFitmentsForItem(admin, monteroItem.id, [
+      { makeId: mitsubishiId, model: monteroModel, variant: null, yearFrom: null, yearTo: null, yearToPresent: false },
+    ]);
+
+    const civicHondaItem = await createItem(admin, OWNER_ID, {
+      name: `Civic Honda-fit Battery ${runId}`,
+      categoryId: category.id,
+      unit: "pcs",
+    });
+    createdItemIds.push(civicHondaItem.id);
+    await recordStockIn(admin, OWNER_ID, {
+      itemId: civicHondaItem.id,
+      qty: 1,
+      unitCost: 100,
+      batchDate: "2026-11-01",
+    });
+    await replaceFitmentsForItem(admin, civicHondaItem.id, [
+      { makeId: hondaId, model: civicModel, variant: null, yearFrom: 2016, yearTo: 2020, yearToPresent: false },
+    ]);
+
+    const civicToyotaItem = await createItem(admin, OWNER_ID, {
+      name: `Civic Toyota-fit Battery ${runId}`,
+      categoryId: category.id,
+      unit: "pcs",
+    });
+    createdItemIds.push(civicToyotaItem.id);
+    await recordStockIn(admin, OWNER_ID, {
+      itemId: civicToyotaItem.id,
+      qty: 1,
+      unitCost: 100,
+      batchDate: "2026-11-01",
+    });
+    await replaceFitmentsForItem(admin, civicToyotaItem.id, [
+      { makeId: toyotaId, model: civicModel, variant: null, yearFrom: 2016, yearTo: 2020, yearToPresent: false },
+    ]);
+  });
+
+  afterAll(async () => {
+    const { data: batchRows } = await admin
+      .from("batches")
+      .select("id")
+      .in("item_id", createdItemIds);
+    const batchIds = (batchRows ?? []).map((b) => b.id);
+
+    // car_makes is NOT deleted here — Toyota/Honda/Nissan/Mitsubishi are
+    // real, pre-existing seeded rows this file only reads.
+    const steps: [string, () => PromiseLike<{ error: unknown }>][] = [
+      ["movement_allocations", () =>
+        batchIds.length > 0
+          ? admin.from("movement_allocations").delete().in("batch_id", batchIds)
+          : Promise.resolve({ error: null })],
+      ["stock_movements", () =>
+        admin.from("stock_movements").delete().in("item_id", createdItemIds)],
+      ["batches", () => admin.from("batches").delete().in("item_id", createdItemIds)],
+      ["item_fitments", () => admin.from("item_fitments").delete().in("item_id", createdItemIds)],
+      ["audit_log", () => admin.from("audit_log").delete().eq("actor_id", OWNER_ID)],
+      ["items", () => admin.from("items").delete().in("id", createdItemIds)],
+      ["categories", () => admin.from("categories").delete().in("id", createdCategoryIds)],
+      ["profiles", () => admin.from("profiles").delete().eq("id", OWNER_ID)],
+    ];
+    for (const [table, run] of steps) {
+      const { error } = await run();
+      if (error) {
+        throw new Error(`assistant-queries.test.ts (findCompatibleInStock) cleanup failed deleting ${table}: ${JSON.stringify(error)}`);
+      }
+    }
+    await admin.auth.admin.deleteUser(OWNER_ID);
+  });
+
+  test("returns in_stock with matches when make+model+year fitment exists and has stock", async () => {
+    const result = await findCompatibleInStock(ownerClient, { make: "Toyota", model: viosModel, year: 2012 });
+    expect(result.status).toBe("in_stock");
+    expect((result as { inStock: { itemId: string }[] }).inStock.map((i) => i.itemId)).toContain(viosInStockItemId);
+  });
+
+  test("returns out_of_stock_only when matching items all have zero qty", async () => {
+    const result = await findCompatibleInStock(ownerClient, { make: "Toyota", model: wigoModel, year: 2019 });
+    expect(result.status).toBe("out_of_stock_only");
+    expect((result as { outOfStock: { itemId: string }[] }).outOfStock.map((i) => i.itemId)).toContain(wigoOutOfStockItemId);
+  });
+
+  test("returns no_fitment_data when nothing matches the given make/model at all", async () => {
+    const result = await findCompatibleInStock(ownerClient, { make: "Honda", model: viosModel });
+    expect(result.status).toBe("no_fitment_data");
+  });
+
+  test("returns no_fitment_data (not a crash) for a make that doesn't exist in car_makes at all", async () => {
+    const result = await findCompatibleInStock(ownerClient, { make: nonexistentMake, model: viosModel });
+    expect(result.status).toBe("no_fitment_data");
+  });
+
+  test("resolves a model-only query directly when only one make has that model", async () => {
+    const result = await findCompatibleInStock(ownerClient, { model: viosModel });
+    expect(result.status).not.toBe("ambiguous");
+  });
+
+  test("returns ambiguous with candidate makes when a model-only query matches more than one make", async () => {
+    const result = await findCompatibleInStock(ownerClient, { model: civicModel });
+    expect(result.status).toBe("ambiguous");
+    expect((result as { candidateMakes: string[] }).candidateMakes.slice().sort()).toEqual(["Honda", "Toyota"]);
+  });
+
+  test("matches a year_to_present fitment for any year at or after year_from", async () => {
+    const result = await findCompatibleInStock(ownerClient, { make: "Nissan", model: terraModel, year: 2024 });
+    expect(result.status).not.toBe("no_fitment_data");
+  });
+
+  test("treats a fitment with no year data as matching regardless of the given year", async () => {
+    const result = await findCompatibleInStock(ownerClient, { make: "Mitsubishi", model: monteroModel, year: 1999 });
+    expect(result.status).not.toBe("no_fitment_data");
+  });
+
+  test("make match is case-insensitive", async () => {
+    const result = await findCompatibleInStock(ownerClient, { make: "toyota", model: viosModel, year: 2012 });
+    expect(result.status).toBe("in_stock");
   });
 });
