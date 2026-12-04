@@ -12,11 +12,13 @@ import {
   getReportTotals,
 } from "@/lib/assistant-queries";
 
-// Picked from Groq's documented model catalog (console.groq.com/docs/models)
-// as a free-tier model that supports both tool-calling and streaming —
-// chosen without a live GROQ_API_KEY to check the current list against, so
-// confirm it's still current once a key is set up and swap it if not.
-const MODEL_ID = "llama-3.3-70b-versatile";
+// Confirmed against the live Groq model list (GET /openai/v1/models with a
+// real key) during Task 4's manual verification — llama-3.3-70b-versatile,
+// the model originally picked from memory/docs, had been retired
+// (model_not_found) by the time a real key was available to check. Groq's
+// model catalog changes over time, so re-check
+// https://console.groq.com/docs/models if this one stops working too.
+const MODEL_ID = "openai/gpt-oss-20b";
 
 const SYSTEM_PROMPT = `You are the inventory assistant for an auto battery shop. You answer questions about stock levels, car-part compatibility, and sales/purchase reports by calling the tools provided — never from your own knowledge of car compatibility or inventory figures. If a tool hasn't given you a fact, don't state it.
 
