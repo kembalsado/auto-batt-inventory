@@ -19,10 +19,15 @@ import { CHART_GOLD } from "./chart-colors";
 export function TopMoversChart({ movers }: { movers: TopMover[] }) {
   const [activeItemId, setActiveItemId] = useState<string | null>(null);
 
+  const heading = (
+    <h3 className="text-xs font-semibold text-muted-foreground">Top movers by stock-out value</h3>
+  );
+
   if (movers.length === 0) {
     return (
       <div data-testid="top-movers-chart" className="print:hidden mt-3">
-        <p className="text-sm text-muted-foreground">No sales in this period.</p>
+        {heading}
+        <p className="mt-1 text-sm text-muted-foreground">No sales in this period.</p>
       </div>
     );
   }
@@ -34,7 +39,8 @@ export function TopMoversChart({ movers }: { movers: TopMover[] }) {
 
   return (
     <div data-testid="top-movers-chart" className="print:hidden mt-3">
-      <div className="flex flex-col gap-1.5">
+      {heading}
+      <div className="mt-1 flex flex-col gap-1.5">
         {movers.map((mover) => {
           const widthPct = Math.max(2, (mover.stockOutValue / maxValue) * 100);
           const isActive = mover.itemId === activeItemId;
@@ -47,6 +53,7 @@ export function TopMoversChart({ movers }: { movers: TopMover[] }) {
               <button
                 type="button"
                 data-testid={`top-mover-bar-${mover.itemId}`}
+                aria-label={`${mover.name}: ${formatCurrency(mover.stockOutValue)}`}
                 className={`h-4 flex-1 cursor-pointer rounded-sm bg-muted text-left ${isActive ? "ring-2 ring-brand-ink/40" : ""}`}
                 onClick={() => setActiveItemId(mover.itemId)}
                 onMouseEnter={() => setActiveItemId(mover.itemId)}
