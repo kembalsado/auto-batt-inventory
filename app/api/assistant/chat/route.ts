@@ -3,7 +3,7 @@ import { groq } from "@ai-sdk/groq";
 import { z } from "zod";
 import { createServerClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getRole } from "@/lib/permissions";
+import { getRole, canSeeCost } from "@/lib/permissions";
 import { getSettings } from "@/lib/settings";
 import { manilaToday } from "@/lib/date";
 import { buildSystemPrompt } from "@/lib/assistant-system-prompt";
@@ -64,7 +64,7 @@ export async function POST(req: Request) {
 
   const agent = new ToolLoopAgent({
     model: groq(MODEL_ID),
-    instructions: buildSystemPrompt(manilaToday()),
+    instructions: buildSystemPrompt(manilaToday(), role, canSeeCost(role, settings)),
     tools: {
       getLowStockItems: tool({
         description:
