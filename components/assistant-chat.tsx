@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { Bot, MessageCircle, SendHorizontal, Sparkles, User, X } from "lucide-react";
@@ -8,6 +8,91 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MarkdownLite } from "@/components/markdown-lite";
+import { TwoValueBarChart } from "@/components/two-value-bar-chart";
+import { ItemActivityBarChart } from "@/components/item-activity-bar-chart";
+import { formatCurrency } from "@/lib/format";
+
+/** Shape `getReportTotals` actually returns (lib/assistant-queries.ts) —
+ * cast explicitly rather than relying on generic inference, since
+ * `useChat()` isn't parameterized with this app's own tool types (same
+ * reasoning the AI SDK's own generative-UI docs example casts tool
+ * output: node_modules/ai/docs/04-ai-sdk-ui/04-generative-user-interfaces.mdx). */
+interface ReportTotalsOutput {
+  permitted: boolean;
+  totals?: { purchases: number; stockOutValue: number };
+}
+
+/** Shape `getStockMovementTotals` returns (lib/reports.ts). */
+interface StockMovementTotalsOutput {
+  qtyIn: number;
+  qtyOut: number;
+}
+
+/** Shape `getItemActivityForPeriod` returns (lib/assistant-queries.ts) —
+ * only the fields the chat chart needs; `costIn`/`costOut` stay in the
+ * model's own text, not the chart. */
+interface ItemActivityOutput {
+  itemId: string;
+  name: string;
+  qtyIn: number;
+  qtyOut: number;
+}
+
+/**
+ * Builds the chart(s), if any, for one assistant message's tool results —
+ * rendered alongside the model's text, never instead of it. Each chart
+ * only appears when there's real data to show: `getReportTotals` is
+ * skipped entirely when `permitted` is false (the model's own text
+ * already explains why), and `getItemActivityForPeriod` is skipped when
+ * the period had no active items.
+ */
+function chartsForParts(parts: readonly { type: string }[]): ReactNode[] {
+  const charts: ReactNode[] = [];
+
+  for (const part of parts) {
+    const typed = part as { type: string; state?: string; output?: unknown };
+    if (typed.state !== "output-available") continue;
+
+    if (typed.type === "tool-getReportTotals") {
+      const output = typed.output as ReportTotalsOutput;
+      if (output.permitted && output.totals) {
+        charts.push(
+          <TwoValueBarChart
+            key="getReportTotals"
+            labelA="Purchases"
+            valueA={output.totals.purchases}
+            labelB="Stock-out value"
+            valueB={output.totals.stockOutValue}
+            formatValue={formatCurrency}
+          />
+        );
+      }
+    }
+
+    if (typed.type === "tool-getStockMovementTotals") {
+      const output = typed.output as StockMovementTotalsOutput;
+      charts.push(
+        <TwoValueBarChart
+          key="getStockMovementTotals"
+          labelA="In"
+          valueA={output.qtyIn}
+          labelB="Out"
+          valueB={output.qtyOut}
+          formatValue={(n) => n.toLocaleString()}
+        />
+      );
+    }
+
+    if (typed.type === "tool-getItemActivityForPeriod") {
+      const output = typed.output as ItemActivityOutput[];
+      if (output.length > 0) {
+        charts.push(<ItemActivityBarChart key="getItemActivityForPeriod" items={output} />);
+      }
+    }
+  }
+
+  return charts;
+}
 
 /**
  * Header trigger + slide-over chat panel for the inventory assistant.
@@ -103,6 +188,7 @@ export function AssistantChat() {
               if (!text.trim()) return null;
 
               const isUser = message.role === "user";
+              const charts = isUser ? [] : chartsForParts(message.parts);
               return (
                 <div
                   key={message.id}
@@ -125,6 +211,11 @@ export function AssistantChat() {
                     )}
                   >
                     <MarkdownLite text={text} />
+                    {charts.length > 0 && (
+                      <div className="mt-2 flex flex-col gap-2 border-t border-border/50 pt-2">
+                        {charts}
+                      </div>
+                    )}
                   </div>
                 </div>
               );

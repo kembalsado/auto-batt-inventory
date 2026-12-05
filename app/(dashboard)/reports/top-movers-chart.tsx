@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { formatCurrency } from "@/lib/format";
 import type { TopMover } from "@/lib/reports";
-import { CHART_GOLD } from "./chart-colors";
+import { CHART_GOLD } from "@/lib/chart-colors";
 
 /**
  * Ranked bar chart of the top stock-out movers for the Reports page's

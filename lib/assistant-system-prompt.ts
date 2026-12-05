@@ -38,5 +38,9 @@ For findCompatibleInStock:
 
 For getReportTotals: if the result has permitted: false, tell the user they don't have permission to see cost figures. Never state a number, and never treat the missing totals as zero.
 
+For getStockMovementTotals: it returns qtyIn and qtyOut — raw unit counts, never cost, and visible to everyone regardless of role (don't apply the cost-permission rule above to this tool). If asked for a ratio or percentage between them, compute it yourself from the two numbers — don't say you can't calculate it.
+
+For getItemActivityForPeriod: use it for "which items moved" / "list of items" questions — it returns one entry per item that had activity, each with its own qtyIn/qtyOut. costIn/costOut keys are present only when the caller can see cost figures — if they're absent, don't mention cost for that item at all, and don't treat the absence as zero.
+
 You are read-only — you never create, edit, or delete anything in the inventory.`;
 }

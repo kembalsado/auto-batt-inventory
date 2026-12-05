@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { formatCurrency } from "@/lib/format";
-import { CHART_GREEN, CHART_GOLD } from "./chart-colors";
+import { CHART_GREEN, CHART_GOLD } from "@/lib/chart-colors";
 
 export interface TrendChartPoint {
   label: string;

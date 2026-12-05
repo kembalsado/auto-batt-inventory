@@ -2,7 +2,23 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildStockListRows } from "@/lib/stock-list";
 import { listFitmentsForItems } from "@/lib/item-fitments";
 import { canSeeCost, type Role, type CostSettingsLike } from "@/lib/permissions";
-import { getDailyReport, getMonthlyReport, getAnnualReport } from "@/lib/reports";
+import {
+  getDailyReport,
+  getMonthlyReport,
+  getAnnualReport,
+  getItemActivityByDate,
+  getItemActivityByDateRange,
+} from "@/lib/reports";
+import { firstDayOfMonth, lastDayOfMonth } from "@/lib/calendar";
+
+/**
+ * Shop-wide stock-in vs. stock-out quantity totals for a day, month, or
+ * year. Re-exported as-is (no gating logic of its own to add) so every
+ * assistant tool's data access funnels through this module — never cost
+ * (unlike `getReportTotals`), so never gated by `canSeeCost`: the
+ * Calendar page shows the same numbers to every signed-in role.
+ */
+export { getStockMovementTotals, type StockMovementTotals } from "@/lib/reports";
 
 /**
  * One item as the inventory assistant's tools report it — always built
@@ -211,4 +227,109 @@ export async function getReportTotals(
     permitted: true,
     totals: { purchases: report.purchases, stockOutValue: report.stockOutValue },
   };
+}
+
+/**
+ * One item's quantity (and, when permitted, cost) totals across a period,
+ * as returned by `getItemActivityForPeriod` below. `costIn`/`costOut` are
+ * genuinely absent keys for a caller who can't see cost — not
+ * `undefined`-valued ones — same convention `lib/stock-list.ts`'s
+ * `StockListRow` documents for the same reason: so the result can't
+ * accidentally leak a stray `0`/`undefined` where real data belongs, and
+ * so the tool's JSON result never mentions cost at all for a cost-blind
+ * caller.
+ */
+export interface AssistantItemActivity {
+  itemId: string;
+  sku: string;
+  name: string;
+  qtyIn: number;
+  qtyOut: number;
+  costIn?: number;
+  costOut?: number;
+}
+
+/**
+ * Every item with at least one non-voided movement in a day, month, or
+ * year, with its own IN/OUT quantity totals for the period (and cost
+ * totals, only when `canSeeCost(role, settings)` is true).
+ *
+ * Reuses `getItemActivityByDate`/`getItemActivityByDateRange`
+ * (lib/reports.ts) — already built, tested, and used by the Reports
+ * page's Day view and Month-view day-drilldown — rather than a new bulk
+ * query, then merges their per-day-per-item movements into one
+ * per-item total for the whole period (an item active on more than one
+ * day within the range is merged into a single entry, not listed once
+ * per day).
+ *
+ * Unlike `getReportTotals`, this does NOT gate access to the underlying
+ * query — quantities are useful to every caller regardless of role.
+ * Cost is still computed internally either way (the reused functions
+ * always compute it, with no role awareness of their own), but it is
+ * only attached to the objects this function returns when `showCost` is
+ * true — the model never receives a `costIn`/`costOut` field for a
+ * caller who isn't permitted to see one, even though the server briefly
+ * held the real number in memory while summing it.
+ */
+export async function getItemActivityForPeriod(
+  supabase: SupabaseClient,
+  adminSupabase: SupabaseClient,
+  role: Role,
+  settings: CostSettingsLike,
+  params:
+    | { period: "day"; date: string }
+    | { period: "month"; year: number; month: number }
+    | { period: "year"; year: number }
+): Promise<AssistantItemActivity[]> {
+  const showCost = canSeeCost(role, settings);
+
+  const itemActivityLists =
+    params.period === "day"
+      ? [await getItemActivityByDate(supabase, adminSupabase, params.date)]
+      : (
+          await getItemActivityByDateRange(
+            supabase,
+            adminSupabase,
+            params.period === "month"
+              ? firstDayOfMonth(params.year, params.month)
+              : `${params.year}-01-01`,
+            params.period === "month"
+              ? lastDayOfMonth(params.year, params.month)
+              : `${params.year}-12-31`
+          )
+        ).map((day) => day.items);
+
+  const byItem = new Map<string, AssistantItemActivity>();
+  for (const items of itemActivityLists) {
+    for (const item of items) {
+      const entry =
+        byItem.get(item.itemId) ??
+        ({
+          itemId: item.itemId,
+          sku: item.sku,
+          name: item.name,
+          qtyIn: 0,
+          qtyOut: 0,
+          ...(showCost ? { costIn: 0, costOut: 0 } : {}),
+        } satisfies AssistantItemActivity);
+
+      for (const movement of item.movements) {
+        if (movement.type === "IN") {
+          entry.qtyIn += movement.quantity;
+          if (showCost) {
+            entry.costIn = (entry.costIn ?? 0) + movement.cost;
+          }
+        } else {
+          entry.qtyOut += movement.quantity;
+          if (showCost) {
+            entry.costOut = (entry.costOut ?? 0) + movement.cost;
+          }
+        }
+      }
+
+      byItem.set(item.itemId, entry);
+    }
+  }
+
+  return Array.from(byItem.values()).sort((a, b) => a.name.localeCompare(b.name));
 }

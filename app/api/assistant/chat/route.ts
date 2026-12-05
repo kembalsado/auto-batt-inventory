@@ -17,6 +17,8 @@ import {
   getItemStock,
   findCompatibleInStock,
   getReportTotals,
+  getStockMovementTotals,
+  getItemActivityForPeriod,
 } from "@/lib/assistant-queries";
 
 // Confirmed against the live Groq model list (GET /openai/v1/models with a
@@ -91,6 +93,19 @@ export async function POST(req: Request) {
         inputSchema: reportTotalsInputSchema,
         execute: async (params) =>
           safely(() => getReportTotals(supabase, adminSupabase, role, settings, params)),
+      }),
+      getStockMovementTotals: tool({
+        description:
+          "Get shop-wide stock-in vs. stock-out unit quantity totals (qtyIn, qtyOut — not cost) for a day, month, or year. Use this for questions about how many units moved, or a ratio/percentage between in and out — compute the ratio yourself from the two numbers. Visible to every caller regardless of role.",
+        inputSchema: reportTotalsInputSchema,
+        execute: async (params) => safely(() => getStockMovementTotals(supabase, params)),
+      }),
+      getItemActivityForPeriod: tool({
+        description:
+          "List every item that had any stock movement in a day, month, or year, with that item's own qtyIn/qtyOut for the period. Use this for 'which items moved' / 'list of items' questions. Each item also has costIn/costOut, but only when the caller can see cost figures — those keys are simply absent otherwise.",
+        inputSchema: reportTotalsInputSchema,
+        execute: async (params) =>
+          safely(() => getItemActivityForPeriod(supabase, adminSupabase, role, settings, params)),
       }),
     },
   });

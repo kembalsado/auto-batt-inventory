@@ -13,6 +13,7 @@ import {
   getItemActivityByDate,
   getItemActivityByDateRange,
   getTopMoversByDateRange,
+  getStockMovementTotals,
   parseReportsViewParams,
 } from "@/lib/reports";
 
@@ -897,6 +898,133 @@ describe("getPurchasesByDate / getStockOutValueByDate", () => {
       const result = await getTopMoversByDateRange(admin, "2099-01-01", "2099-01-31");
       expect(result).toEqual([]);
     });
+  });
+});
+
+describe("getStockMovementTotals", () => {
+  // Own admin/item/category, isolated to 2031 (untouched by every other
+  // test in this file — checked via `grep -oE "202[0-9]-[0-9]{2}|20[3-9]
+  // [0-9]-[0-9]{2}" tests/lib/reports.test.ts`) — same isolation
+  // convention as `getTopMoversByDateRange` above.
+  const admin = createAdminClient();
+  let ownerClient: ReturnType<typeof createAnonClient>;
+  let OWNER_ID: string;
+  let itemId: string;
+  let categoryId: string;
+
+  beforeAll(async () => {
+    const runId = randomUUID().slice(0, 8);
+    const email = `test-stock-movement-totals-owner-${runId}@example.com`;
+
+    const { data: user } = await admin.auth.admin.createUser({
+      email,
+      password: PASSWORD,
+      email_confirm: true,
+      user_metadata: { role: "owner" },
+    });
+    OWNER_ID = user!.user!.id;
+
+    ownerClient = createAnonClient();
+    const { error: signInError } = await ownerClient.auth.signInWithPassword({
+      email,
+      password: PASSWORD,
+    });
+    if (signInError) {
+      throw signInError;
+    }
+
+    const category = await createCategory(admin, OWNER_ID, `StockMovementTotals-${runId}`);
+    categoryId = category.id;
+    const item = await createItem(admin, OWNER_ID, {
+      name: "Stock Movement Totals Test Item",
+      categoryId: category.id,
+      unit: "pcs",
+    });
+    itemId = item.id;
+  });
+
+  afterAll(async () => {
+    // FK order matters: movement_allocations references both
+    // stock_movements and batches (both non-cascading), so it must go
+    // first — same reasoning as the getPurchasesByDate/
+    // getStockOutValueByDate block's own cleanup above. This block's
+    // stock-outs create allocation rows (FIFO), so skipping this step
+    // would leave stock_movements' delete failing on a FK violation —
+    // silently, since this function's own callers don't check the
+    // result — and every item/category/user below it un-deleted too.
+    const { data: batchRows } = await admin.from("batches").select("id").eq("item_id", itemId);
+    const batchIds = (batchRows ?? []).map((b) => b.id);
+    if (batchIds.length > 0) {
+      await admin.from("movement_allocations").delete().in("batch_id", batchIds);
+    }
+    await admin.from("stock_movements").delete().eq("item_id", itemId);
+    await admin.from("batches").delete().eq("item_id", itemId);
+    await admin.from("audit_log").delete().eq("actor_id", OWNER_ID);
+    await admin.from("items").delete().eq("id", itemId);
+    await admin.from("categories").delete().eq("id", categoryId);
+    await admin.auth.admin.deleteUser(OWNER_ID);
+  });
+
+  test("day period sums IN and OUT quantities for exactly that date", async () => {
+    await recordStockIn(admin, OWNER_ID, {
+      itemId,
+      qty: 10,
+      unitCost: 50,
+      batchDate: "2031-03-05",
+    });
+    await recordStockOut(admin, OWNER_ID, {
+      itemId,
+      qty: 3,
+      movementDate: "2031-03-05",
+    });
+    // A different day — must not be included.
+    await recordStockOut(admin, OWNER_ID, {
+      itemId,
+      qty: 1,
+      movementDate: "2031-03-06",
+    });
+
+    const result = await getStockMovementTotals(ownerClient, { period: "day", date: "2031-03-05" });
+    expect(result).toEqual({ qtyIn: 10, qtyOut: 3 });
+  });
+
+  test("month period rolls up the whole month", async () => {
+    const result = await getStockMovementTotals(ownerClient, {
+      period: "month",
+      year: 2031,
+      month: 3,
+    });
+    expect(result).toEqual({ qtyIn: 10, qtyOut: 4 }); // 3 (Mar 5) + 1 (Mar 6)
+  });
+
+  test("year period rolls up the whole year", async () => {
+    await recordStockOut(admin, OWNER_ID, {
+      itemId,
+      qty: 2,
+      movementDate: "2031-11-20",
+    });
+
+    const result = await getStockMovementTotals(ownerClient, { period: "year", year: 2031 });
+    expect(result).toEqual({ qtyIn: 10, qtyOut: 6 }); // 3 + 1 + 2
+  });
+
+  test("a voided movement contributes nothing", async () => {
+    // Only 4 units remain at this point (10 stocked in, 6 already sold
+    // across the earlier tests in this block) — must stay within that.
+    const { movementId } = await recordStockOut(admin, OWNER_ID, {
+      itemId,
+      qty: 2,
+      movementDate: "2031-07-15",
+    });
+    await voidMovement(admin, OWNER_ID, movementId);
+
+    const result = await getStockMovementTotals(ownerClient, { period: "day", date: "2031-07-15" });
+    expect(result).toEqual({ qtyIn: 0, qtyOut: 0 });
+  });
+
+  test("an empty period returns real zeros, not undefined or an error", async () => {
+    const result = await getStockMovementTotals(ownerClient, { period: "year", year: 2099 });
+    expect(result).toEqual({ qtyIn: 0, qtyOut: 0 });
   });
 });
 

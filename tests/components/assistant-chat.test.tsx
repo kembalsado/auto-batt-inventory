@@ -71,3 +71,105 @@ test("the input IS disabled while a message is actively streaming", () => {
   fireEvent.click(screen.getByRole("button", { name: /assistant|chat/i }));
   expect(screen.getByPlaceholderText(/ask about/i)).toBeDisabled();
 });
+
+test("renders a getReportTotals chart alongside the text when permitted", () => {
+  mockUseChatReturn.messages = [
+    {
+      id: "m1",
+      role: "assistant",
+      parts: [
+        { type: "text", text: "Here are the totals." },
+        {
+          type: "tool-getReportTotals",
+          state: "output-available",
+          output: { permitted: true, totals: { purchases: 30000, stockOutValue: 10500 } },
+        },
+      ],
+    },
+  ];
+  render(<AssistantChat />);
+  fireEvent.click(screen.getByRole("button", { name: /assistant|chat/i }));
+  expect(screen.getByTestId("two-value-bar-chart")).toBeInTheDocument();
+  expect(screen.getByText("30,000.00")).toBeInTheDocument();
+  expect(screen.getByText("10,500.00")).toBeInTheDocument();
+});
+
+test("renders no chart for getReportTotals when the caller isn't permitted", () => {
+  mockUseChatReturn.messages = [
+    {
+      id: "m1",
+      role: "assistant",
+      parts: [
+        { type: "text", text: "You don't have permission to see cost figures." },
+        { type: "tool-getReportTotals", state: "output-available", output: { permitted: false } },
+      ],
+    },
+  ];
+  render(<AssistantChat />);
+  fireEvent.click(screen.getByRole("button", { name: /assistant|chat/i }));
+  expect(screen.queryByTestId("two-value-bar-chart")).not.toBeInTheDocument();
+});
+
+test("renders a getStockMovementTotals chart with quantities, no currency symbol", () => {
+  mockUseChatReturn.messages = [
+    {
+      id: "m1",
+      role: "assistant",
+      parts: [
+        { type: "text", text: "20 units in, 8 out this month." },
+        {
+          type: "tool-getStockMovementTotals",
+          state: "output-available",
+          output: { qtyIn: 20, qtyOut: 8 },
+        },
+      ],
+    },
+  ];
+  render(<AssistantChat />);
+  fireEvent.click(screen.getByRole("button", { name: /assistant|chat/i }));
+  expect(screen.getByTestId("two-value-bar-chart")).toBeInTheDocument();
+  expect(screen.getByText("20")).toBeInTheDocument();
+  expect(screen.getByText("8")).toBeInTheDocument();
+  expect(screen.queryByText(/₱/)).not.toBeInTheDocument();
+});
+
+test("renders a getItemActivityForPeriod chart listing the items", () => {
+  mockUseChatReturn.messages = [
+    {
+      id: "m1",
+      role: "assistant",
+      parts: [
+        { type: "text", text: "Two items moved this month." },
+        {
+          type: "tool-getItemActivityForPeriod",
+          state: "output-available",
+          output: [
+            { itemId: "a1", name: "Battery A", qtyIn: 10, qtyOut: 3 },
+            { itemId: "b2", name: "Battery B", qtyIn: 5, qtyOut: 0 },
+          ],
+        },
+      ],
+    },
+  ];
+  render(<AssistantChat />);
+  fireEvent.click(screen.getByRole("button", { name: /assistant|chat/i }));
+  expect(screen.getByTestId("item-activity-bar-chart")).toBeInTheDocument();
+  expect(screen.getByText("Battery A")).toBeInTheDocument();
+  expect(screen.getByText("Battery B")).toBeInTheDocument();
+});
+
+test("renders no chart for getItemActivityForPeriod when nothing moved", () => {
+  mockUseChatReturn.messages = [
+    {
+      id: "m1",
+      role: "assistant",
+      parts: [
+        { type: "text", text: "Nothing moved this month." },
+        { type: "tool-getItemActivityForPeriod", state: "output-available", output: [] },
+      ],
+    },
+  ];
+  render(<AssistantChat />);
+  fireEvent.click(screen.getByRole("button", { name: /assistant|chat/i }));
+  expect(screen.queryByTestId("item-activity-bar-chart")).not.toBeInTheDocument();
+});

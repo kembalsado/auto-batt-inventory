@@ -1027,6 +1027,77 @@ export async function getTopMoversByDateRange(
   return movers;
 }
 
+/** Shop-wide stock-in vs. stock-out unit counts for a period, as returned
+ * by `getStockMovementTotals` below. */
+export interface StockMovementTotals {
+  qtyIn: number;
+  qtyOut: number;
+}
+
+/** Row shape read from the bulk `stock_movements` query below (type +
+ * quantity only — no date needed since the query already scopes the
+ * range server-side). */
+interface MovementTypeQuantityRow {
+  type: "IN" | "OUT";
+  quantity: number;
+}
+
+/**
+ * Sums non-voided IN vs. OUT quantities (unit counts, never cost) across
+ * every item for a day, month, or year. Unlike `getDailyReport`/
+ * `getMonthlyReport`/`getAnnualReport`, this is never gated by
+ * `canSeeCost` — quantities aren't the sensitive figure; the Calendar
+ * page (`lib/calendar.ts`'s `getMonthActivity`, which this mirrors)
+ * already shows the same numbers to every signed-in role.
+ *
+ * Single bulk, paged query (`fetchAllPages`, same 1000-row-cap reasoning
+ * as every other function in this file) rather than one query per day —
+ * same shape as `getPurchasesByDate`/`getStockOutValueByDate`, just
+ * summing `quantity` by `type` instead of joining through batches/
+ * allocations for cost.
+ *
+ * Returns `{ qtyIn: 0, qtyOut: 0 }` (never throws) when no movement
+ * falls in range — same "no entry means nothing happened" convention as
+ * every other function in this file.
+ */
+export async function getStockMovementTotals(
+  supabase: SupabaseClient,
+  params:
+    | { period: "day"; date: string }
+    | { period: "month"; year: number; month: number }
+    | { period: "year"; year: number }
+): Promise<StockMovementTotals> {
+  const [startDate, endDate] =
+    params.period === "day"
+      ? [params.date, params.date]
+      : params.period === "month"
+        ? [firstDayOfMonth(params.year, params.month), lastDayOfMonth(params.year, params.month)]
+        : [`${params.year}-01-01`, `${params.year}-12-31`];
+
+  const rows = await fetchAllPages<MovementTypeQuantityRow>((offset) =>
+    supabase
+      .from("stock_movements")
+      .select("type, quantity")
+      .gte("movement_date", startDate)
+      .lte("movement_date", endDate)
+      .is("voided_at", null)
+      .order("id", { ascending: true })
+      .range(offset, offset + PAGE_SIZE - 1)
+  );
+
+  let qtyIn = 0;
+  let qtyOut = 0;
+  for (const row of rows) {
+    if (row.type === "IN") {
+      qtyIn += Number(row.quantity);
+    } else {
+      qtyOut += Number(row.quantity);
+    }
+  }
+
+  return { qtyIn, qtyOut };
+}
+
 /** The Reports page's resolved view/date state, as `parseReportsViewParams`
  * below derives it from a request's raw query-string params. */
 export interface ReportsViewParams {

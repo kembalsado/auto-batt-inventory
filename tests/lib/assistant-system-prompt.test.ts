@@ -26,3 +26,18 @@ test("tells the model an assistant whose owner has opted them into cost visibili
   const prompt = buildSystemPrompt("2026-12-05", "assistant", true);
   expect(prompt).toMatch(/permitted to see cost/i);
 });
+
+test("tells the model getStockMovementTotals is quantity, not cost, and that it must compute ratios itself", () => {
+  const prompt = buildSystemPrompt("2026-12-05", "assistant", false);
+  expect(prompt).toMatch(/getStockMovementTotals/);
+  expect(prompt).toMatch(/qtyIn/);
+  expect(prompt).toMatch(/qtyOut/);
+  expect(prompt).toMatch(/ratio or percentage/i);
+  expect(prompt).toMatch(/compute it yourself/i);
+});
+
+test("tells the model getItemActivityForPeriod lists items, and that cost keys are only sometimes present", () => {
+  const prompt = buildSystemPrompt("2026-12-05", "assistant", false);
+  expect(prompt).toMatch(/getItemActivityForPeriod/);
+  expect(prompt).toMatch(/costIn\/costOut keys are present only when/i);
+});
